@@ -54,7 +54,7 @@ pub fn normalize_name(name: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Decision {
     Capture,
-    /// Já entra pela captura deste ancestral.
+    /// Já entra pela captura do pai direto.
     CoveredBy(Pid),
     Skip(Reason),
 }
@@ -93,15 +93,14 @@ fn exclusion(tree: &ProcessTree, rules: &Rules, process: &Process) -> Option<Rea
 
 fn is_requested(tree: &ProcessTree, rules: &Rules, process: &Process) -> bool {
     let ancestors = tree.ancestors(process.pid);
-    let in_scope = rules.only_under.is_empty()
-        || ancestors.iter().any(|pid| rules.only_under.contains(pid));
+    let in_scope =
+        rules.only_under.is_empty() || ancestors.iter().any(|pid| rules.only_under.contains(pid));
     let named = |pid: Pid| {
         tree.get(pid)
             .is_some_and(|p| rules.only.iter().any(|n| n.eq_ignore_ascii_case(&p.name)))
     };
-    let matches = rules.only.is_empty()
-        || named(process.pid)
-        || ancestors.iter().any(|&pid| named(pid));
+    let matches =
+        rules.only.is_empty() || named(process.pid) || ancestors.iter().any(|&pid| named(pid));
     in_scope && matches
 }
 
@@ -114,6 +113,7 @@ pub fn select(
     // Conta também quem está calado agora, porque pode tocar som a qualquer momento.
     let excluded: HashSet<Pid> = tree
         .iter()
+        .filter(|process| tree.is_running(process.pid))
         .filter(|process| exclusion(tree, rules, process).is_some())
         .map(|process| process.pid)
         .collect();
@@ -123,35 +123,31 @@ pub fn select(
         decisions.insert(pid, decide_alone(tree, rules, &excluded, pid));
     }
 
-    let captured: HashSet<Pid> = decisions
+    // Medido no Windows 11 (build 26300): a captura traz o processo e os filhos
+    // diretos, mas não os netos. Por isso só o pai direto cobre alguém, e a
+    // decisão dele precisa sair antes.
+    let mut captured: Vec<Pid> = decisions
         .iter()
         .filter(|(_, decision)| **decision == Decision::Capture)
         .map(|(&pid, _)| pid)
         .collect();
-    for &pid in &captured {
-        // O ancestral mais alto é o único que continua com captura própria.
-        let top = tree
-            .ancestors(pid)
-            .into_iter()
-            .rfind(|ancestor| captured.contains(ancestor));
-        if let Some(top) = top {
-            decisions.insert(pid, Decision::CoveredBy(top));
+    captured.sort_by_key(|&pid| tree.ancestors(pid).len());
+    for pid in captured {
+        if let Some(parent) = tree.parent(pid)
+            && decisions.get(&parent.pid) == Some(&Decision::Capture)
+        {
+            decisions.insert(pid, Decision::CoveredBy(parent.pid));
         }
     }
     decisions
 }
 
 /// Decisão sem olhar para as outras sessões.
-fn decide_alone(
-    tree: &ProcessTree,
-    rules: &Rules,
-    excluded: &HashSet<Pid>,
-    pid: Pid,
-) -> Decision {
+fn decide_alone(tree: &ProcessTree, rules: &Rules, excluded: &HashSet<Pid>, pid: Pid) -> Decision {
     if pid == 0 {
         return Decision::Skip(Reason::SystemSounds);
     }
-    let Some(process) = tree.get(pid) else {
+    let Some(process) = tree.get(pid).filter(|_| tree.is_running(pid)) else {
         return Decision::Skip(Reason::ProcessGone);
     };
     if let Some(reason) = exclusion(tree, rules, process) {
@@ -183,14 +179,17 @@ mod tests {
 
     /// (pid, pai, nome). A ordem na lista é a ordem de criação.
     fn tree(processes: &[(Pid, Pid, &str)]) -> ProcessTree {
-        ProcessTree::new(processes.iter().enumerate().map(
-            |(index, &(pid, parent_pid, name))| Process {
-                pid,
-                parent_pid,
-                name: name.into(),
-                created: Some(index as u64),
-            },
-        ))
+        ProcessTree::new(
+            processes
+                .iter()
+                .enumerate()
+                .map(|(index, &(pid, parent_pid, name))| Process {
+                    pid,
+                    parent_pid,
+                    name: name.into(),
+                    created: Some(index as u64),
+                }),
+        )
     }
 
     fn run(tree: &ProcessTree, sessions: &[Pid], rules: &Rules) -> BTreeMap<Pid, Decision> {
@@ -215,7 +214,11 @@ mod tests {
 
     #[test]
     fn game_opened_by_discord_is_allowed() {
-        let tree = tree(&[(1, 0, "Discord.exe"), (2, 1, "Discord.exe"), (3, 1, "jogo.exe")]);
+        let tree = tree(&[
+            (1, 0, "Discord.exe"),
+            (2, 1, "Discord.exe"),
+            (3, 1, "jogo.exe"),
+        ]);
         let result = run(&tree, &[2, 3], &rules());
         assert_eq!(result[&2], Skip(Reason::Discord));
         assert_eq!(result[&3], Capture);
@@ -223,7 +226,11 @@ mod tests {
 
     #[test]
     fn own_app_is_excluded_with_all_children() {
-        let tree = tree(&[(OWN, 0, "probe.exe"), (2, OWN, "webview.exe"), (3, 2, "webview.exe")]);
+        let tree = tree(&[
+            (OWN, 0, "probe.exe"),
+            (2, OWN, "webview.exe"),
+            (3, 2, "webview.exe"),
+        ]);
         let result = run(&tree, &[OWN, 3], &rules());
         assert_eq!(result[&OWN], Skip(Reason::OwnApp));
         assert_eq!(result[&3], Skip(Reason::OwnApp));
@@ -240,13 +247,27 @@ mod tests {
     }
 
     #[test]
-    fn only_the_topmost_allowed_ancestor_is_captured() {
-        // O 3 não tem som, e o 4 continua coberto pelo 1.
-        let tree = tree(&[(1, 0, "a.exe"), (2, 1, "b.exe"), (3, 2, "c.exe"), (4, 3, "d.exe")]);
-        let result = run(&tree, &[1, 2, 4], &rules());
+    fn a_capture_covers_direct_children_only() {
+        let tree = tree(&[
+            (1, 0, "a.exe"),
+            (2, 1, "b.exe"),
+            (3, 2, "c.exe"),
+            (4, 3, "d.exe"),
+        ]);
+        let result = run(&tree, &[1, 2, 3, 4], &rules());
         assert_eq!(result[&1], Capture);
         assert_eq!(result[&2], CoveredBy(1));
-        assert_eq!(result[&4], CoveredBy(1));
+        // O 2 não tem captura própria, então não cobre o 3.
+        assert_eq!(result[&3], Capture);
+        assert_eq!(result[&4], CoveredBy(3));
+    }
+
+    #[test]
+    fn grandchild_of_a_silent_parent_is_captured() {
+        let tree = tree(&[(1, 0, "a.exe"), (2, 1, "b.exe"), (3, 2, "c.exe")]);
+        let result = run(&tree, &[1, 3], &rules());
+        assert_eq!(result[&1], Capture);
+        assert_eq!(result[&3], Capture);
     }
 
     #[test]
@@ -289,7 +310,11 @@ mod tests {
 
     #[test]
     fn user_exclusion_removes_the_whole_tree() {
-        let tree = tree(&[(1, 0, "Musica.exe"), (2, 1, "filho.exe"), (3, 0, "jogo.exe")]);
+        let tree = tree(&[
+            (1, 0, "Musica.exe"),
+            (2, 1, "filho.exe"),
+            (3, 0, "jogo.exe"),
+        ]);
         let mut rules = rules();
         rules.excluded = vec![normalize_name("MUSICA")];
         let result = run(&tree, &[1, 2, 3], &rules);
@@ -326,7 +351,21 @@ mod tests {
     fn reused_pid_with_discord_below_is_not_captured() {
         // A data desmente a ligação, mas não sabemos se a captura do Windows confere.
         let tree = tree(&[(2, 1, "Discord.exe"), (1, 0, "jogo.exe")]);
-        assert_eq!(run(&tree, &[1], &rules())[&1], Skip(Reason::ContainsExcluded(2)));
+        assert_eq!(
+            run(&tree, &[1], &rules())[&1],
+            Skip(Reason::ContainsExcluded(2))
+        );
+    }
+
+    #[test]
+    fn exclusion_survives_the_parent_closing() {
+        let before = tree(&[(1, 0, "musica.exe"), (2, 1, "filho.exe")]);
+        let mut after = ProcessTree::new(before.iter().filter(|p| p.pid == 2).cloned());
+        let mut rules = rules();
+        rules.excluded = vec!["musica.exe".into()];
+        assert_eq!(run(&after, &[2], &rules)[&2], Capture);
+        after.remember_closed(&before);
+        assert_eq!(run(&after, &[2], &rules)[&2], Skip(Reason::ExcludedByUser));
     }
 
     #[test]

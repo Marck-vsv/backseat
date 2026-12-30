@@ -155,9 +155,13 @@ unsafe fn pump(
             while stream.reader.GetNextPacketSize()? > 0 {
                 let (mut data, mut count, mut flags, mut clock) =
                     (std::ptr::null_mut(), 0u32, 0u32, 0u64);
-                stream
-                    .reader
-                    .GetBuffer(&mut data, &mut count, &mut flags, None, Some(&mut clock))?;
+                stream.reader.GetBuffer(
+                    &mut data,
+                    &mut count,
+                    &mut flags,
+                    None,
+                    Some(&mut clock),
+                )?;
                 let has = |flag: _AUDCLNT_BUFFERFLAGS| flags & flag.0 as u32 != 0;
                 let frames = if has(AUDCLNT_BUFFERFLAGS_SILENT) || data.is_null() {
                     vec![[0.0; 2]; count as usize]

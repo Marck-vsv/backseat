@@ -1,13 +1,17 @@
-#![allow(dead_code)]
 mod analysis;
 mod mixer;
 mod process_tree;
+mod recorder;
 mod report;
 mod selection;
+mod selftest;
 mod win;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand};
 use selection::{Rules, normalize_name};
@@ -26,6 +30,31 @@ struct Cli {
 enum Command {
     /// Mostra os programas com sessão de som e se cada um entra ou fica de fora
     Listar(Filter),
+    /// Mistura os programas permitidos e grava um WAV
+    Gravar {
+        #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u64).range(1..))]
+        segundos: u64,
+        #[arg(long, default_value = "teste.wav")]
+        saida: PathBuf,
+        #[command(flatten)]
+        filter: Filter,
+    },
+    /// Mede, com tons gerados pelo próprio probe, se a exclusão funciona
+    Autoteste,
+    /// Processo auxiliar do autoteste
+    #[command(hide = true)]
+    Tom {
+        #[arg(long)]
+        hz: f64,
+        #[arg(long, default_value_t = 0)]
+        espera_ms: u64,
+        #[arg(long, default_value_t = 0)]
+        silencio_ms: u64,
+        #[arg(long, default_value_t = 30_000)]
+        vida_ms: u64,
+        #[arg(last = true)]
+        proximo: Vec<OsString>,
+    },
 }
 
 #[derive(Args)]
@@ -48,11 +77,28 @@ impl Filter {
 }
 
 fn main() -> ExitCode {
-    let result = win::init_com()
-        .map_err(|error| error.to_string())
-        .and_then(|()| match Cli::parse().command {
-            Command::Listar(filter) => list(&filter.rules()),
-        });
+    let result =
+        win::init_com()
+            .map_err(|error| error.to_string())
+            .and_then(|()| match Cli::parse().command {
+                Command::Listar(filter) => list(&filter.rules()),
+                Command::Gravar {
+                    segundos,
+                    saida,
+                    filter,
+                } => record(&filter.rules(), Duration::from_secs(segundos), &saida),
+                Command::Autoteste => match selftest::run()? {
+                    true => Ok(()),
+                    false => Err("o autoteste não passou".into()),
+                },
+                Command::Tom {
+                    hz,
+                    espera_ms,
+                    silencio_ms,
+                    vida_ms,
+                    proximo,
+                } => selftest::run_helper(hz, [espera_ms, silencio_ms, vida_ms], &proximo),
+            });
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -86,5 +132,49 @@ fn list(rules: &Rules) -> Result<()> {
         Ok(())
     } else {
         Err(sessions.errors.join("; "))
+    }
+}
+
+fn record(rules: &Rules, duration: Duration, path: &Path) -> Result<()> {
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: mixer::SAMPLE_RATE,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let failed = |error: hound::Error| format!("ao gravar {}: {error}", path.display());
+    let mut wav = hound::WavWriter::create(path, spec).map_err(failed)?;
+    let (mut peak, mut unsaved) = (0.0f32, 0);
+    let mut log = |line: String| println!("{line}");
+    let summary = recorder::record(rules, duration, &mut log, |frames| {
+        for sample in frames.iter().flatten() {
+            peak = peak.max(sample.abs());
+            wav.write_sample((sample * i16::MAX as f32).round() as i16)
+                .map_err(failed)?;
+        }
+        // Atualiza o cabeçalho a cada segundo, para o Ctrl+C não perder a gravação.
+        unsaved += frames.len();
+        if unsaved >= mixer::SAMPLE_RATE as usize {
+            unsaved = 0;
+            wav.flush().map_err(failed)?;
+        }
+        Ok(())
+    })?;
+    wav.finalize().map_err(failed)?;
+
+    let decibels = |value: f32| 20.0 * value.max(1e-7).log10();
+    println!("Gravado em {}", path.display());
+    println!("  pico: {:.1} dB", decibels(peak));
+    println!(
+        "  maior redução do limitador: {:.1} dB",
+        -decibels(summary.lowest_gain)
+    );
+    println!("  capturas realinhadas: {}", summary.mixer.realignments);
+    println!("  quadros atrasados: {}", summary.mixer.late_frames);
+    match summary.errors {
+        0 => Ok(()),
+        count => Err(format!(
+            "a gravação terminou, mas com {count} erro(s) acima"
+        )),
     }
 }

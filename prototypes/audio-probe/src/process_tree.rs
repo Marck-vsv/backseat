@@ -17,6 +17,8 @@ pub struct Process {
 pub struct ProcessTree {
     processes: HashMap<Pid, Process>,
     children: HashMap<Pid, Vec<Pid>>,
+    /// Já fecharam, mas ainda ligam os descendentes vivos aos ancestrais.
+    closed: HashSet<Pid>,
 }
 
 impl ProcessTree {
@@ -33,6 +35,37 @@ impl ProcessTree {
             }
         }
         tree
+    }
+
+    /// Guarda da leitura anterior os processos que fecharam e deixaram filhos.
+    /// Sem isso, o filho de um programa excluído voltaria a entrar no som quando
+    /// o pai fechasse.
+    pub fn remember_closed(&mut self, previous: &Self) {
+        let mut pending: Vec<Pid> = self.processes.keys().copied().collect();
+        while let Some(pid) = pending.pop() {
+            let parent_pid = self.processes[&pid].parent_pid;
+            if self.processes.contains_key(&parent_pid) {
+                continue;
+            }
+            let Some(parent) = previous.parent(pid) else {
+                continue;
+            };
+            // O PID do filho também pode ter sido reutilizado entre as leituras.
+            if previous.get(pid) != self.get(pid) {
+                continue;
+            }
+            self.children
+                .entry(parent.parent_pid)
+                .or_default()
+                .push(parent.pid);
+            self.closed.insert(parent.pid);
+            self.processes.insert(parent.pid, parent.clone());
+            pending.push(parent.pid);
+        }
+    }
+
+    pub fn is_running(&self, pid: Pid) -> bool {
+        self.processes.contains_key(&pid) && !self.closed.contains(&pid)
     }
 
     pub fn get(&self, pid: Pid) -> Option<&Process> {
@@ -73,27 +106,15 @@ impl ProcessTree {
         found
     }
 
-    /// Descendentes confirmados, sem o próprio processo.
-    pub fn descendants(&self, pid: Pid) -> HashSet<Pid> {
-        self.walk_down(pid, Self::is_real_link)
-    }
-
     /// Todos os que apontam para esta árvore pelo PID do pai, mesmo que a data
     /// desminta. A Microsoft não documenta se a captura confere a data, então
     /// esta visão serve para decidir se é seguro capturar a árvore inteira.
-    pub fn possible_descendants(&self, pid: Pid) -> HashSet<Pid> {
-        self.walk_down(pid, |_, _| true)
-    }
-
-    fn walk_down(&self, root: Pid, accept: impl Fn(&Process, &Process) -> bool) -> HashSet<Pid> {
+    pub fn possible_descendants(&self, root: Pid) -> HashSet<Pid> {
         let mut found = HashSet::new();
         let mut pending = vec![root];
         while let Some(current) = pending.pop() {
-            let Some(parent) = self.get(current) else {
-                continue;
-            };
             for &pid in self.children.get(&current).into_iter().flatten() {
-                if pid != root && accept(parent, &self.processes[&pid]) && found.insert(pid) {
+                if pid != root && found.insert(pid) {
                     pending.push(pid);
                 }
             }
@@ -118,7 +139,7 @@ mod tests {
     #[test]
     fn follows_grandchildren() {
         let tree = ProcessTree::new([process(1, 0, 1), process(2, 1, 2), process(3, 2, 3)]);
-        assert_eq!(tree.descendants(1), HashSet::from([2, 3]));
+        assert_eq!(tree.possible_descendants(1), HashSet::from([2, 3]));
         assert_eq!(tree.ancestors(3), vec![2, 1]);
     }
 
@@ -127,7 +148,6 @@ mod tests {
         // O pai original do 2 morreu, e o PID 1 foi para um processo mais novo.
         let tree = ProcessTree::new([process(1, 0, 50), process(2, 1, 10), process(3, 2, 20)]);
         assert!(tree.parent(2).is_none());
-        assert!(tree.descendants(1).is_empty());
         assert_eq!(tree.possible_descendants(1), HashSet::from([2, 3]));
     }
 
@@ -138,9 +158,25 @@ mod tests {
     }
 
     #[test]
+    fn closed_parents_keep_the_family_together() {
+        let first = ProcessTree::new([process(1, 0, 1), process(2, 1, 2), process(3, 2, 3)]);
+        // O 1 e o 2 fecham em momentos diferentes.
+        let mut second = ProcessTree::new([process(1, 0, 1), process(3, 2, 3)]);
+        second.remember_closed(&first);
+        let mut third = ProcessTree::new([process(3, 2, 3)]);
+        third.remember_closed(&second);
+        assert_eq!(third.ancestors(3), vec![2, 1]);
+        assert!(third.is_running(3) && !third.is_running(2) && !third.is_running(1));
+        // Quem fechou sem deixar filhos é esquecido.
+        let mut fourth = ProcessTree::new([process(9, 0, 9)]);
+        fourth.remember_closed(&third);
+        assert!(fourth.get(2).is_none());
+    }
+
+    #[test]
     fn cycles_terminate() {
         let tree = ProcessTree::new([process(1, 2, None), process(2, 1, None)]);
         assert_eq!(tree.ancestors(1), vec![2]);
-        assert_eq!(tree.descendants(1), HashSet::from([2]));
+        assert_eq!(tree.possible_descendants(1), HashSet::from([2]));
     }
 }

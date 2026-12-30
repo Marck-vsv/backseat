@@ -39,7 +39,9 @@ pub fn list() -> windows::core::Result<Sessions> {
                 read_device(&device, &name, &mut sessions.list)
             });
             if let Err(error) = result {
-                sessions.errors.push(format!("saída de som {index}: {error}"));
+                sessions
+                    .errors
+                    .push(format!("saída de som {index}: {error}"));
             }
         }
     }

@@ -1,5 +1,6 @@
 //! Tudo que fala com o Windows.
 
+pub mod job;
 pub mod loopback;
 pub mod processes;
 pub mod sessions;

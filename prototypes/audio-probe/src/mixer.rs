@@ -63,16 +63,19 @@ impl Mixer {
         if let Some(source) = self.sources.get_mut(&id) {
             source.until = source.until.min(at);
             let excess = (source.end - source.until).clamp(0, source.buffer.len() as i64);
-            source.buffer.truncate(source.buffer.len() - excess as usize);
+            source
+                .buffer
+                .truncate(source.buffer.len() - excess as usize);
             source.end -= excess;
         }
     }
 
-    /// `at` é a posição do primeiro quadro segundo o relógio.
-    pub fn push(&mut self, id: SourceId, at: i64, frames: &[Frame]) {
+    /// `at` é a posição do primeiro quadro segundo o relógio. Sem ela, emenda no anterior.
+    pub fn push(&mut self, id: SourceId, at: Option<i64>, frames: &[Frame]) {
         let Some(source) = self.sources.get_mut(&id) else {
             return;
         };
+        let at = at.unwrap_or(source.end);
         let mut start = at;
         if source.started {
             if (at - source.end).abs() <= TOLERANCE {
@@ -208,8 +211,8 @@ mod tests {
         let mut mixer = Mixer::default();
         mixer.add_source(1, 0);
         mixer.add_source(2, 0);
-        mixer.push(1, 0, &constant(0.25, 4));
-        mixer.push(2, 2, &constant(0.5, 4));
+        mixer.push(1, Some(0), &constant(0.25, 4));
+        mixer.push(2, Some(2), &constant(0.5, 4));
         let output = mixer.drain_until(7);
         assert_eq!(left(&output), [0.25, 0.25, 0.75, 0.75, 0.5, 0.5, 0.0]);
         assert_eq!(output[2][1], -0.75);
@@ -225,7 +228,7 @@ mod tests {
         let mut mixer = Mixer::default();
         mixer.add_source(1, 0);
         for (index, jitter) in [0, 3, -3, 100, -100].into_iter().enumerate() {
-            mixer.push(1, index as i64 * 480 + jitter, &constant(0.5, 480));
+            mixer.push(1, Some(index as i64 * 480 + jitter), &constant(0.5, 480));
         }
         assert!(left(&mixer.drain_until(2400)).iter().all(|&s| s == 0.5));
         assert_eq!(mixer.stats(), MixerStats::default());
@@ -235,8 +238,8 @@ mod tests {
     fn a_real_gap_becomes_silence_and_keeps_alignment() {
         let mut mixer = Mixer::default();
         mixer.add_source(1, 0);
-        mixer.push(1, 0, &constant(0.5, 480));
-        mixer.push(1, 4800, &constant(0.5, 480));
+        mixer.push(1, Some(0), &constant(0.5, 480));
+        mixer.push(1, Some(4800), &constant(0.5, 480));
         let output = left(&mixer.drain_until(5280));
         assert!(output[480..4800].iter().all(|&s| s == 0.0));
         assert!(output[4800..].iter().all(|&s| s == 0.5));
@@ -247,8 +250,8 @@ mod tests {
     fn overlapping_packets_are_not_summed_twice() {
         let mut mixer = Mixer::default();
         mixer.add_source(1, 0);
-        mixer.push(1, 0, &constant(0.5, 2000));
-        mixer.push(1, 1000, &constant(0.5, 2000));
+        mixer.push(1, Some(0), &constant(0.5, 2000));
+        mixer.push(1, Some(1000), &constant(0.5, 2000));
         assert!(left(&mixer.drain_until(3000)).iter().all(|&s| s == 0.5));
     }
 
@@ -257,7 +260,7 @@ mod tests {
         let mut mixer = Mixer::default();
         mixer.add_source(1, 0);
         mixer.drain_until(100);
-        mixer.push(1, 40, &constant(0.5, 100));
+        mixer.push(1, Some(40), &constant(0.5, 100));
         assert_eq!(mixer.stats().late_frames, 60);
         assert_eq!(left(&mixer.drain_until(141)).len(), 41);
         assert_eq!(mixer.position(), 141);
@@ -267,11 +270,11 @@ mod tests {
     fn handover_from_child_to_parent_has_no_gap_or_overlap() {
         let mut mixer = Mixer::default();
         mixer.add_source(1, 0);
-        mixer.push(1, 0, &constant(0.5, 800));
+        mixer.push(1, Some(0), &constant(0.5, 800));
         mixer.end_source(1, 1000);
         mixer.add_source(2, 1000);
-        mixer.push(1, 800, &constant(0.5, 800));
-        mixer.push(2, 700, &constant(0.5, 900));
+        mixer.push(1, Some(800), &constant(0.5, 800));
+        mixer.push(2, Some(700), &constant(0.5, 900));
         assert!(left(&mixer.drain_until(1600)).iter().all(|&s| s == 0.5));
     }
 
@@ -279,16 +282,18 @@ mod tests {
     fn ending_a_source_discards_what_was_waiting() {
         let mut mixer = Mixer::default();
         mixer.add_source(1, 0);
-        mixer.push(1, 0, &constant(0.5, 1000));
+        mixer.push(1, Some(0), &constant(0.5, 1000));
         mixer.drain_until(400);
         mixer.end_source(1, mixer.position());
-        mixer.push(1, 1000, &constant(0.5, 100));
+        mixer.push(1, Some(1000), &constant(0.5, 100));
         assert!(left(&mixer.drain_until(1100)).iter().all(|&s| s == 0.0));
     }
 
     #[test]
     fn limiter_is_transparent_below_the_ceiling() {
-        let input: Vec<Frame> = (0..2000).map(|i| [(i as f32 * 0.05).sin() * 0.9; 2]).collect();
+        let input: Vec<Frame> = (0..2000)
+            .map(|i| [(i as f32 * 0.05).sin() * 0.9; 2])
+            .collect();
         let mut output = input.clone();
         let mut limiter = Limiter::new();
         limiter.process(&mut output);
@@ -300,7 +305,9 @@ mod tests {
     #[test]
     fn limiter_holds_peaks_without_clipping_the_wave() {
         // Três programas no máximo ao mesmo tempo.
-        let mut frames: Vec<Frame> = (0..48_000).map(|i| [(i as f32 * 0.05).sin() * 3.0; 2]).collect();
+        let mut frames: Vec<Frame> = (0..48_000)
+            .map(|i| [(i as f32 * 0.05).sin() * 3.0; 2])
+            .collect();
         Limiter::new().process(&mut frames);
         assert!(frames.iter().all(|f| f[0].abs() <= Limiter::CEILING));
         // Onda cortada teria muitos quadros seguidos colados no teto.
