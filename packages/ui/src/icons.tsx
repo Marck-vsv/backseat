@@ -1,26 +1,80 @@
 import type { ReactNode } from "react";
 
-const Icon = ({ children }: { children: ReactNode }) => (
-  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-    {children}
-  </svg>
-);
+interface IconProps {
+  size: number;
+  width?: number;
+  color?: string;
+  children: ReactNode;
+}
+
+function Icon({ size, width = 2, color = "currentColor", children }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={width}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
 
 export const SoundIcon = ({ off }: { off: boolean }) => (
-  <Icon>
-    <path className="solid" d="M4 9v6h4l5 4V5L8 9z" />
-    <path d={off ? "m17 9.5 5 5m0-5-5 5" : "M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"} />
+  <Icon size={21}>
+    <path d="M4 9 H8 L13 5 V19 L8 15 H4 Z" />
+    <path d={off ? "M17 10 L21 14 M21 10 L17 14" : "M16.5 9 Q18.5 12 16.5 15 M19 6.5 Q22.5 12 19 17.5"} />
   </Icon>
 );
 
-export const ExpandIcon = () => (
-  <Icon>
-    <path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5" />
+export const SizeIcon = ({ enlarged }: { enlarged: boolean }) => (
+  <Icon size={19}>
+    <path
+      d={
+        enlarged
+          ? "M9 4 V9 H4 M15 4 V9 H20 M9 20 V15 H4 M15 20 V15 H20"
+          : "M4 9 V4 H9 M20 9 V4 H15 M4 15 V20 H9 M20 15 V20 H15"
+      }
+    />
   </Icon>
 );
 
 export const StopIcon = () => (
-  <Icon>
-    <path d="M3 5h18v12H3zM8 21h8M9.5 8.5l5 5m0-5-5 5" />
+  <Icon size={19}>
+    <path d="M6 6 L18 18 M18 6 L6 18" />
   </Icon>
+);
+
+export const LeaveIcon = () => (
+  <Icon size={20}>
+    <path d="M10 4 H5 V20 H10 M10 12 H21 M17 8 L21 12 L17 16" />
+  </Icon>
+);
+
+export const KeyIcon = () => (
+  <Icon size={30} color="#FFCB2E">
+    <circle cx="8" cy="15" r="4" />
+    <path d="M11 12 L20 3 M16 7 L19 10" />
+  </Icon>
+);
+
+export const LockIcon = () => (
+  <Icon size={18} width={2.2}>
+    <rect x="5" y="11" width="14" height="10" rx="2" />
+    <path d="M8 11 V7 A4 4 0 0 1 16 7 V11" />
+  </Icon>
+);
+
+export const Logo = () => (
+  <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M5 2 H19 Q23 2 23 6 V14 Q23 18 19 18 H12 L6 23 V18 H5 Q1 18 1 14 V6 Q1 2 5 2 Z" fill="#0A7D4D" />
+    <path d="M8.5 6.8 V13.2 M5.3 10 H11.7" stroke="#FFFFFF" strokeWidth="2.4" />
+    <circle cx="15.6" cy="11.8" r="1.6" fill="#FFFFFF" />
+    <circle cx="18.8" cy="8.2" r="1.6" fill="#FFFFFF" />
+  </svg>
 );

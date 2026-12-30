@@ -1,85 +1,96 @@
-import { formatCode, isComplete, readCode, type RoomError } from "@backseat/room";
+import { readCode, type RoomError } from "@backseat/room";
 import { useId, useState } from "react";
 
+import { Door, DoorMessage, ReceivingKeys, RoomClosed } from "./door.tsx";
 import { useI18n } from "./i18n.tsx";
 import { OpenInApp } from "./open-in-app.tsx";
 
 interface JoinFormProps {
-  code: string;
+  /** Absent when the page was not opened by a link. */
+  code: string | undefined;
   name: string;
   busy: boolean;
   error: RoomError | undefined;
   onSubmit(code: string, name: string): void;
 }
 
-export function JoinForm({ code: initialCode, name: initialName, busy, error, onSubmit }: JoinFormProps) {
+export function JoinForm({ code, name: initialName, busy, error, onSubmit }: JoinFormProps) {
   const { t } = useI18n();
-  const [code, setCode] = useState(() => readCode(initialCode));
   const [name, setName] = useState(initialName);
+  const [link, setLink] = useState("");
+  const [missing, setMissing] = useState<"name" | "link">();
   const id = useId();
-  const complete = isComplete(code);
-  const wrongCode = error === "room_not_found";
+
+  if (busy) return <ReceivingKeys code={code} />;
+  if (error === "room_not_found") return <RoomClosed code={code} />;
+  if (error === "unsupported") {
+    return (
+      <Door code={code}>
+        <DoorMessage title={t("unsupported_title")} text={t("unsupported_text")} />
+      </Door>
+    );
+  }
+
+  const submit = () => {
+    const target = code ?? readCode(link);
+    if (!name.trim()) setMissing("name");
+    else if (!target) setMissing("link");
+    else onSubmit(target, name.trim());
+  };
   return (
-    <form
-      className="join"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!busy) onSubmit(code, name.trim());
-      }}
-    >
-      <h1>{t("join_title")}</h1>
-      <label className="plate" data-wrong={wrongCode || undefined}>
-        <span>{t("join_code")}</span>
+    <Door code={code}>
+      <form
+        className="join"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+      >
+        <h1>{t("join_title")}</h1>
+        {!code && (
+          <>
+            <label htmlFor={`${id}-link`}>{t("join_link")}</label>
+            <input
+              id={`${id}-link`}
+              type="text"
+              value={link}
+              placeholder={t("join_link_hint")}
+              autoComplete="off"
+              onChange={(event) => {
+                setLink(event.target.value);
+                setMissing(undefined);
+              }}
+            />
+            {missing === "link" && <Problem text={t("join_link_missing")} />}
+          </>
+        )}
+        <label htmlFor={`${id}-name`}>{t("join_name")}</label>
         <input
-          value={code}
-          onChange={(event) => setCode(formatCode(event.target.value))}
-          onPaste={(event) => {
-            event.preventDefault();
-            setCode(readCode(event.clipboardData.getData("text")));
-          }}
-          placeholder="K7M2-QP9X"
-          autoFocus={!complete}
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          required
-          pattern=".{9}"
-          aria-invalid={wrongCode}
-          aria-describedby={`${id}-error`}
-        />
-      </label>
-      <label className="field">
-        <span>{t("join_name")}</span>
-        <input
+          id={`${id}-name`}
+          type="text"
           value={name}
-          onChange={(event) => setName(event.target.value)}
-          autoFocus={complete}
-          autoComplete="nickname"
           maxLength={32}
-          required
-          aria-describedby={`${id}-hint`}
+          autoComplete="off"
+          onChange={(event) => {
+            setName(event.target.value);
+            setMissing(undefined);
+          }}
         />
-        <small className="hint" id={`${id}-hint`}>
-          {t("join_name_hint")}
-        </small>
-      </label>
-      <p className="error" id={`${id}-error`} role="alert">
-        {error && t(`error_${error}`)}
-      </p>
-      <button className="button primary" type="submit" aria-disabled={busy}>
-        {busy ? t("join_busy") : t("join_submit")}
-      </button>
-      {complete && <OpenInApp code={code} />}
-      <details className="limits">
-        <summary>{t("limits_title")}</summary>
-        <p>{t("limits_intro")}</p>
-        <ul>
-          <li>{t("limits_link")}</li>
-          <li>{t("limits_server")}</li>
-          <li>{t("limits_metadata")}</li>
-          <li>{t("limits_device")}</li>
-        </ul>
-      </details>
-    </form>
+        {missing === "name" && <Problem text={t("join_name_missing")} />}
+        {!missing && error && <Problem text={t(`error_${error}`)} />}
+        <button className="join-submit" type="submit">
+          {t("join_submit")}
+        </button>
+        {code && <OpenInApp code={code} />}
+        <p>{t("join_hint")}</p>
+      </form>
+    </Door>
   );
 }
+
+const Problem = ({ text }: { text: string }) => (
+  <span className="problem" role="alert">
+    {text}
+  </span>
+);

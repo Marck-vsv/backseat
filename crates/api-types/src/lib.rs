@@ -20,6 +20,15 @@ pub struct JoinRoom {
     pub name: String,
     /// Key that opens envelopes for this person: uncompressed P-256 point, in base64.
     pub public_key: String,
+    pub client: Client,
+}
+
+/// What someone is using. Only the app creates rooms.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Client {
+    App,
+    Browser,
 }
 
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
@@ -42,6 +51,7 @@ pub struct Person {
     pub id: Uuid,
     pub name: String,
     pub public_key: String,
+    pub client: Client,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

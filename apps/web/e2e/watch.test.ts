@@ -44,17 +44,22 @@ after(async () => {
   stop?.();
 });
 
-async function enter(name: string, address = link): Promise<Page> {
-  const context = await browser.newContext({ locale: "pt-BR", viewport: { width: 1280, height: 760 } });
+async function open(address: string, locale = "pt-BR"): Promise<Page> {
+  const context = await browser.newContext({ locale, viewport: { width: 1280, height: 820 } });
   const page = await context.newPage();
   page.on("pageerror", (error) => assert.fail(error));
   await page.goto(address);
+  return page;
+}
+
+async function enter(name: string): Promise<Page> {
+  const page = await open(link);
   await page.getByLabel("Seu nome").fill(name);
   await page.getByRole("button", { name: "Entrar na sala" }).click();
   return page;
 }
 
-const people = (page: Page) => page.locator("aside li > span").allTextContents();
+const people = (page: Page) => page.locator(".person-name").allTextContents();
 
 async function frames(page: Page): Promise<number> {
   return page.locator("video").evaluate((video: HTMLVideoElement) => video.getVideoPlaybackQuality().totalVideoFrames);
@@ -98,29 +103,30 @@ async function loudness(page: Page): Promise<number> {
 test("watches by the link, with picture and sound", async () => {
   const page = await enter("Bia");
   await seesThePattern(page);
-  assert.deepEqual(await people(page), ["Ana", "Bia"]);
+  assert.deepEqual(await people(page), ["Bia (você)", "Ana"]);
+  await page.getByText("Tela 1, 1080p a 60 fps").waitFor();
   const heard = await loudness(page);
   assert.ok(heard > 0.03, `loudness ${heard}`);
   await page.screenshot({ path: `${shots}room.png` });
-  await page.setViewportSize({ width: 390, height: 800 });
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: `${shots}room-phone.png` });
-  await page.setViewportSize({ width: 1280, height: 760 });
+  await page.setViewportSize({ width: 1280, height: 820 });
 
   const volume = page.getByLabel("Volume de Ana");
   const level = () => page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.volume);
   assert.equal(await level(), 1);
   await volume.fill("30");
   assert.equal(await level(), 0.3);
-  await page.getByRole("button", { name: "Silenciar" }).click();
+  await page.getByRole("button", { name: "Silenciar Ana" }).click();
   assert.equal(await level(), 0);
-  await page.getByRole("button", { name: "Reativar o som" }).click();
+  await page.getByRole("button", { name: "Ligar o som de Ana" }).click();
   assert.equal(await level(), 0.3);
 
   await page.reload();
   assert.equal(await page.getByLabel("Seu nome").inputValue(), "Bia");
   await page.getByRole("button", { name: "Entrar na sala" }).click();
   await seesThePattern(page);
-  assert.deepEqual(await people(page), ["Ana", "Bia"]);
+  assert.deepEqual(await people(page), ["Bia (você)", "Ana"]);
   assert.equal(await level(), 0.3);
   await page.context().close();
 });
@@ -143,21 +149,42 @@ test("stopping ends the reception, and watching again brings it back", async () 
   const page = await enter("Bia");
   await seesThePattern(page);
   await page.getByRole("button", { name: "Parar de assistir" }).click();
-  await page.getByText("Você parou de assistir").waitFor();
+  await page.getByRole("button", { name: "Assistir Ana", exact: true }).waitFor();
   assert.equal(await page.locator("video, audio").count(), 0);
-  await page.getByRole("button", { name: "Assistir Ana" }).click();
+  await page.getByRole("button", { name: "Assistir Ana", exact: true }).click();
   await seesThePattern(page);
   await page.context().close();
 });
 
-test("explains a wrong code, in both languages", async () => {
-  const page = await enter("Bia", `${WEB_URL}/0000-0000`);
-  await page.getByText("Não há sala aberta com este código").waitFor();
-  await page.getByLabel("Idioma").selectOption("en");
-  await page.getByText("There is no open room with this code").waitFor();
-  await page.getByText("What the encryption protects").click();
+test("takes a pasted link, and offers the app", async () => {
+  const page = await open(WEB_URL);
+  await page.getByLabel("Seu nome na sala").fill("Bia");
+  await page.getByRole("button", { name: "Entrar na sala" }).click();
+  await page.getByText("Cole o link que seu amigo mandou.").waitFor();
+  await page.getByLabel("Recebeu um link?").fill(link);
+  await page.getByRole("button", { name: "Entrar na sala" }).click();
+  await seesThePattern(page);
+  assert.equal(page.url(), link);
+  await page.getByRole("button", { name: "Sair" }).click();
+  await page.getByRole("button", { name: "Entrar de novo" }).click();
+  const app = page.getByRole("link", { name: "Abrir no aplicativo" });
+  assert.equal(await app.getAttribute("href"), `backseat://${new URL(link).pathname.slice(1)}`);
   await page.screenshot({ path: `${shots}join.png` });
-  await page.setViewportSize({ width: 360, height: 740 });
-  await page.screenshot({ path: `${shots}join-phone.png` });
   await page.context().close();
+});
+
+test("tells that the room has closed, in both languages", async () => {
+  for (const [locale, name, submit, title] of [
+    ["pt-BR", "Seu nome na sala", "Entrar na sala", "Esta sala já fechou"],
+    ["en-US", "Your name in the room", "Enter the room", "This room has closed"],
+  ] as const) {
+    const page = await open(`${WEB_URL}/0000-0000`, locale);
+    await page.getByRole("button", { name: submit }).click();
+    await page.getByRole("alert").waitFor();
+    await page.getByLabel(name).fill("Bia");
+    await page.screenshot({ path: `${shots}join-${locale}.png` });
+    await page.getByRole("button", { name: submit }).click();
+    await page.getByRole("heading", { name: title }).waitFor();
+    await page.context().close();
+  }
 });

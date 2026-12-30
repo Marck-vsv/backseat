@@ -95,6 +95,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description What someone is using. Only the app creates rooms.
+         * @enum {string}
+         */
+        Client: "app" | "browser";
         ClientMessage: {
             session_token: string;
             /** @enum {string} */
@@ -121,6 +126,7 @@ export interface components {
          */
         ErrorCode: "request_invalid" | "name_invalid" | "public_key_invalid" | "room_not_found" | "room_full" | "too_many_attempts" | "session_invalid" | "session_replaced" | "internal";
         JoinRoom: {
+            client: components["schemas"]["Client"];
             /**
              * @description Room code. Case, hyphen and spaces do not matter.
              * @example K7M2-QP9X
@@ -154,6 +160,7 @@ export interface components {
             watch_token: string;
         };
         Person: {
+            client: components["schemas"]["Client"];
             /** Format: uuid */
             id: string;
             name: string;

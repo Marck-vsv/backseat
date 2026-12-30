@@ -1,16 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formatCode, isComplete, readCode } from "./code.ts";
+import { readCode } from "./code.ts";
 import { loadVolume, saveVolume } from "./volume.ts";
-
-test("formats the code while it is typed", () => {
-  assert.equal(formatCode("k7m"), "K7M");
-  assert.equal(formatCode("k7m2q"), "K7M2-Q");
-  assert.equal(formatCode(" k7m2 - qp9x zz"), "K7M2-QP9X");
-  assert.ok(isComplete("K7M2-QP9X"));
-  assert.ok(!isComplete("K7M2-QP9"));
-});
 
 test("takes the code out of a pasted link", () => {
   for (const text of [
@@ -18,8 +10,12 @@ test("takes the code out of a pasted link", () => {
     "https://backseat.example/k7m2qp9x/?a=1",
     "backseat://K7M2-QP9X",
     "K7M2-QP9X",
+    " k7m2 qp9x ",
   ]) {
     assert.equal(readCode(text), "K7M2-QP9X", text);
+  }
+  for (const text of ["", "/", "K7M2-QP9", "K7M2-QP9XZ", "https://backseat.example/"]) {
+    assert.equal(readCode(text), undefined, text);
   }
 });
 

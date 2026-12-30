@@ -7,7 +7,7 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use backseat_api_types::{CreateRoom, ErrorBody, ErrorCode, JoinRoom, Joined, LeaveRoom};
+use backseat_api_types::{Client, CreateRoom, ErrorBody, ErrorCode, JoinRoom, Joined, LeaveRoom};
 use uuid::Uuid;
 
 use crate::{App, code, db, is_public_key};
@@ -90,7 +90,13 @@ pub async fn create_room(
     let now = Instant::now();
     let rooms = &mut app.state().rooms;
     rooms.open(id, code.clone(), now);
-    Ok(Json(rooms.join(&code, name, public_key, now)?))
+    Ok(Json(rooms.join(
+        &code,
+        name,
+        public_key,
+        Client::App,
+        now,
+    )?))
 }
 
 /// Joins a room. The code goes in the body to stay out of access logs.
@@ -110,6 +116,7 @@ pub async fn join_room(
         code,
         name,
         public_key,
+        client,
     }) = body?;
     let name = check(&name, &public_key)?;
     let address = client_address(&app, peer, &headers);
@@ -119,7 +126,7 @@ pub async fn join_room(
     }
     let joined = code::normalize(&code)
         .ok_or(ErrorCode::RoomNotFound)
-        .and_then(|code| state.rooms.join(&code, name, public_key, now));
+        .and_then(|code| state.rooms.join(&code, name, public_key, client, now));
     if matches!(joined, Err(ErrorCode::RoomNotFound)) {
         state.wrong_codes.hit(address, now);
     }

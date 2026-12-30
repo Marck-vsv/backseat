@@ -8,11 +8,6 @@ export type Translate = (key: MessageKey, values?: Record<string, string | numbe
 const messages = { "pt-BR": ptBR, en } satisfies Record<string, Messages>;
 
 export type Locale = keyof typeof messages;
-export const locales = Object.keys(messages) as Locale[];
-
-export function isLocale(value: unknown): value is Locale {
-  return locales.some((locale) => locale === value);
-}
 
 /** Any Portuguese gets pt-BR, and everything unknown gets English. */
 export function detectLocale(languages: readonly string[]): Locale {

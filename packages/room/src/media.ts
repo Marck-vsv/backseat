@@ -14,6 +14,11 @@ import {
 export interface Stream {
   personId: string;
   watching: boolean;
+  /** Which screen of the person it is, and its quality. Known before watching. */
+  screen?: number | undefined;
+  frameRate?: number | undefined;
+  height?: number | undefined;
+  hasSound: boolean;
   video?: RemoteVideoTrack | undefined;
   audio?: RemoteAudioTrack | undefined;
 }
@@ -30,8 +35,8 @@ export interface MediaConnection {
   readonly soundBlocked: boolean;
   connect(media: Media): Promise<void>;
   setKey(personId: string, generation: number, key: Uint8Array<ArrayBuffer>): Promise<void>;
-  /** `undefined` watches whoever is transmitting, and `null` watches nobody. */
-  watch(personId: string | null | undefined): void;
+  /** Until the first choice, it watches whoever is transmitting. */
+  watch(personId: string, watching: boolean): void;
   allowSound(): Promise<void>;
   close(): void;
 }
@@ -56,7 +61,7 @@ export class LiveKitConnection implements MediaConnection {
   readonly #worker: Worker;
   readonly #keys = new PersonKeys();
   readonly #events: MediaEvents;
-  #watched: string | null | undefined;
+  #chosen: Set<string> | undefined;
   #closed = false;
 
   constructor(worker: Worker, events: MediaEvents) {
@@ -91,8 +96,11 @@ export class LiveKitConnection implements MediaConnection {
     return this.#keys.set(personId, generation, key);
   }
 
-  watch(personId: string | null | undefined): void {
-    this.#watched = personId;
+  watch(personId: string, watching: boolean): void {
+    const current = this.streams.filter((stream) => stream.watching);
+    this.#chosen ??= new Set(current.map((stream) => stream.personId));
+    if (watching) this.#chosen.add(personId);
+    else this.#chosen.delete(personId);
     this.#update();
   }
 
@@ -109,8 +117,8 @@ export class LiveKitConnection implements MediaConnection {
     const transmitting = [...this.#room.remoteParticipants.values()].filter(
       (person) => person.getTrackPublication(Track.Source.ScreenShare)?.isEncrypted,
     );
-    const watched = this.#watched === undefined ? transmitting[0]?.identity : this.#watched;
-    this.streams = transmitting.map((person) => this.#stream(person, person.identity === watched));
+    const watched = this.#chosen ?? new Set([transmitting[0]?.identity]);
+    this.streams = transmitting.map((person) => this.#stream(person, watched.has(person.identity)));
     this.#events.onChange();
   }
 
@@ -124,9 +132,15 @@ export class LiveKitConnection implements MediaConnection {
         return watching ? publication.track : undefined;
       },
     );
+    const screen = person.getTrackPublication(Track.Source.ScreenShare);
+    const [, number, frameRate] = /^screen:(\d+):(\d+)$/.exec(screen?.trackName ?? "") ?? [];
     return {
       personId: person.identity,
       watching,
+      screen: number ? Number(number) : undefined,
+      frameRate: frameRate ? Number(frameRate) : undefined,
+      height: screen?.dimensions?.height,
+      hasSound: !!person.getTrackPublication(Track.Source.ScreenShareAudio)?.isEncrypted,
       video: video as RemoteVideoTrack | undefined,
       audio: audio as RemoteAudioTrack | undefined,
     };

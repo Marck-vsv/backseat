@@ -1,5 +1,6 @@
 import type {
   ClientMessage,
+  JoinRoom,
   Joined,
   Person,
   ReceivedEnvelope,
@@ -7,7 +8,7 @@ import type {
 } from "@backseat/api-types";
 import { type Device, EnvelopeError, type OpenedEnvelope, Receiver } from "@backseat/e2ee";
 
-import { ApiError, fromBase64, joinRoom, leaveRoom, type RoomError, toBase64 } from "./api.ts";
+import { ApiError, fromBase64, joinRoom, leaveRoom, type RoomError } from "./api.ts";
 import type { MediaConnection, MediaEvents, Stream } from "./media.ts";
 
 const FIRST_DELAY = 500;
@@ -27,7 +28,7 @@ export interface RoomState {
 
 export interface SessionOptions {
   apiUrl: string;
-  name: string;
+  person: Omit<JoinRoom, "code">;
   device: Device;
   joined: Joined;
   createMedia(events: MediaEvents): MediaConnection;
@@ -69,8 +70,8 @@ export class RoomSession {
     return () => this.#listeners.delete(listener);
   };
 
-  watch(personId: string | null): void {
-    this.#media?.watch(personId);
+  watch(personId: string, watching: boolean): void {
+    this.#media?.watch(personId, watching);
   }
 
   allowSound(): void {
@@ -130,10 +131,9 @@ export class RoomSession {
 
   /** Away for too long, or the API restarted: the place is lost, but the code still works. */
   async #rejoin(): Promise<void> {
-    const { apiUrl, name, device } = this.#options;
-    const body = { code: this.#joined.code, name, public_key: toBase64(device.publicKey) };
+    const { apiUrl, person } = this.#options;
     try {
-      this.#joined = await joinRoom(apiUrl, body);
+      this.#joined = await joinRoom(apiUrl, { code: this.#joined.code, ...person });
     } catch (error) {
       const code = error instanceof ApiError ? error.code : "internal";
       if (code !== "unreachable" && code !== "internal") this.#end(code);

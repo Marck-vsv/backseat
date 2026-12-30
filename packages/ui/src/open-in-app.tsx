@@ -16,9 +16,9 @@ export function OpenInApp({ code }: { code: string }) {
   }, [clicked]);
   if (!navigator.userAgent.includes("Windows")) return null;
   return (
-    <div className="open-in-app">
+    <>
       <a
-        className="button"
+        className="open-in-app"
         href={`backseat://${code}`}
         onClick={() => {
           setFailed(false);
@@ -27,9 +27,7 @@ export function OpenInApp({ code }: { code: string }) {
       >
         {t("open_in_app")}
       </a>
-      <p className="hint" role="status">
-        {failed && t("open_in_app_failed")}
-      </p>
-    </div>
+      {failed && <p role="status">{t("open_in_app_failed")}</p>}
+    </>
   );
 }

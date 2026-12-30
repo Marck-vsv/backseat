@@ -56,8 +56,10 @@ impl Publisher {
             .map_err(|e| format!("ao entrar na sala: {e}"))?;
 
         let source = NativeVideoSource::new_encoded(resolution(settings));
+        // The page shows it as "Tela 1, 1080p a 60 fps". The size comes from LiveKit.
+        let name = format!("screen:1:{}", settings.frame_rate);
         let track =
-            LocalVideoTrack::create_video_track("tela", RtcVideoSource::Native(source.clone()));
+            LocalVideoTrack::create_video_track(&name, RtcVideoSource::Native(source.clone()));
         let options = TrackPublishOptions {
             video_codec: VideoCodec::H264,
             video_encoder: VideoEncoderBackend::PreEncoded,

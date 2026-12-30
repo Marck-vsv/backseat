@@ -17,7 +17,7 @@ const ENVELOPE = {
   sender_key: toBase64(bytes(vector.senderPublicKey)),
   envelope: toBase64(bytes(vector.envelope)),
 };
-const SENDER = { id: vector.sender, name: "Ana", public_key: "" };
+const SENDER = { id: vector.sender, name: "Ana", public_key: "", client: "app" } as const;
 
 class FakeSocket {
   static readonly OPEN = 1;
@@ -114,7 +114,7 @@ async function start() {
   const key = await crypto.subtle.importKey("jwk", jwk, curve, false, ["deriveBits"]);
   const session = new RoomSession({
     apiUrl: "http://api.test",
-    name: "Bia",
+    person: { name: "Bia", public_key: toBase64(publicKey), client: "browser" },
     device: new Device(key, publicKey),
     joined: {
       room_id: vector.room,

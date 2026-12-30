@@ -65,7 +65,8 @@ impl Server {
     }
 
     async fn join(&self, code: &str, name: &str) -> Joined {
-        let body = json!({ "code": code, "name": name, "public_key": some_key() });
+        let body =
+            json!({ "code": code, "name": name, "public_key": some_key(), "client": "browser" });
         self.post("/rooms/join", body).await.json().await.unwrap()
     }
 
@@ -157,7 +158,7 @@ async fn two_people_join_and_exchange_envelopes(pool: PgPool) {
 
     let typed = ana.code.to_lowercase().replace('-', "");
     let device = Device::generate();
-    let body = json!({ "code": typed, "name": " bia ", "public_key": text(device.public_key()) });
+    let body = json!({ "code": typed, "name": " bia ", "public_key": text(device.public_key()), "client": "browser" });
     let bia: Joined = server.post("/rooms/join", body).await.json().await.unwrap();
     assert_eq!((bia.room_id, &bia.code), (ana.room_id, &ana.code));
     let mut receiver = Receiver::new(device, &room, bia.person_id.to_string());
@@ -277,7 +278,7 @@ async fn refuses_bad_requests(pool: PgPool) {
 async fn guessing_codes_gets_blocked(pool: PgPool) {
     let server = Server::start(pool, config()).await;
     let ana = server.create("ana").await;
-    let body = |code: &str| json!({ "code": code, "name": "eva", "public_key": some_key() });
+    let body = |code: &str| json!({ "code": code, "name": "eva", "public_key": some_key(), "client": "browser" });
     for _ in 0..10 {
         let error = server.error("/rooms/join", body("0000-0000")).await;
         assert_eq!(error, (404, ErrorCode::RoomNotFound));

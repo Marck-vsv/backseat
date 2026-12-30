@@ -1,6 +1,6 @@
 import "@backseat/ui/styles.css";
 
-import { I18nProvider, LanguageSwitch } from "@backseat/ui";
+import { I18nProvider } from "@backseat/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -12,7 +12,6 @@ createRoot(root).render(
   <StrictMode>
     <I18nProvider>
       <App />
-      <LanguageSwitch />
     </I18nProvider>
   </StrictMode>,
 );

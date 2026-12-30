@@ -4,7 +4,9 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use backseat_api_types::{ErrorCode, Joined, Media, Person, ReceivedEnvelope, ServerMessage};
+use backseat_api_types::{
+    Client, ErrorCode, Joined, Media, Person, ReceivedEnvelope, ServerMessage,
+};
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
@@ -68,6 +70,7 @@ impl Rooms {
         code: &str,
         name: String,
         public_key: String,
+        client: Client,
         now: Instant,
     ) -> Result<Joined, ErrorCode> {
         let room_id = *self.codes.get(code).ok_or(ErrorCode::RoomNotFound)?;
@@ -83,6 +86,7 @@ impl Rooms {
                 id: person_id,
                 name,
                 public_key,
+                client,
             },
             session_token: session_token.clone(),
             link: Link::Away { since: now },
@@ -276,7 +280,10 @@ mod tests {
 
         fn join(&mut self, name: &str) -> Joined {
             let (name, key) = (name.into(), format!("key of {name}"));
-            self.rooms.join("CODE", name, key, self.now).ok().unwrap()
+            self.rooms
+                .join("CODE", name, key, Client::App, self.now)
+                .ok()
+                .unwrap()
         }
 
         fn connect(&mut self, joined: &Joined) -> (Connection, mpsc::Receiver<ServerMessage>) {
@@ -402,9 +409,13 @@ mod tests {
         room.rooms.leave(&ana.session_token, room.now);
         assert!(room.sweep_after(TTL - GRACE).is_empty());
         assert_eq!(room.sweep_after(GRACE), [ana.room_id]);
-        let result = room
-            .rooms
-            .join("CODE", "bia".into(), String::new(), room.now);
+        let result = room.rooms.join(
+            "CODE",
+            "bia".into(),
+            String::new(),
+            Client::Browser,
+            room.now,
+        );
         assert_eq!(result.err(), Some(ErrorCode::RoomNotFound));
     }
 
@@ -412,9 +423,13 @@ mod tests {
     fn a_full_room_refuses_one_more() {
         let mut room = Fixture::new();
         (0..MAX_PEOPLE).for_each(|_| drop(room.join("someone")));
-        let result = room
-            .rooms
-            .join("CODE", "extra".into(), String::new(), room.now);
+        let result = room.rooms.join(
+            "CODE",
+            "extra".into(),
+            String::new(),
+            Client::Browser,
+            room.now,
+        );
         assert_eq!(result.err(), Some(ErrorCode::RoomFull));
     }
 }

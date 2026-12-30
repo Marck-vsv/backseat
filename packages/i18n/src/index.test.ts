@@ -19,5 +19,5 @@ test("picks the first language it knows", () => {
 });
 
 test("fills holes without touching what looks like a pattern", () => {
-  assert.equal(translator("en")("stream_of", { name: "$& {x}" }), "$& {x}'s screen");
+  assert.equal(translator("en")("stream_of", { name: "$& {x}" }), "$& {x}'s stream");
 });

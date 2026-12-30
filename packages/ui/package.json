@@ -10,8 +10,8 @@
   "dependencies": {
     "@backseat/i18n": "0.0.0",
     "@backseat/room": "0.0.0",
-    "@fontsource/barlow": "^5.0.0",
-    "@fontsource/barlow-condensed": "^5.0.0"
+    "@fontsource-variable/overpass": "^6.0.2",
+    "@fontsource-variable/overpass-mono": "^6.0.2"
   },
   "peerDependencies": {
     "react": "^19.0.0"
