@@ -146,9 +146,9 @@ impl Rooms {
         }
     }
 
-    pub fn leave(&mut self, connection: Connection, now: Instant) {
-        if self.online(connection).is_some() {
-            self.remove(connection.room, connection.person, now);
+    pub fn leave(&mut self, session_token: &str, now: Instant) {
+        if let Some((room, person)) = self.sessions.get(session_token).copied() {
+            self.remove(room, person, now);
         }
     }
 
@@ -373,7 +373,6 @@ mod tests {
         assert_eq!(next(&mut old_inbox)["code"], "session_replaced");
         assert!(old_inbox.is_closed());
 
-        room.rooms.leave(old, room.now);
         room.rooms.disconnect(old, room.now);
         room.sweep_after(GRACE);
         next(&mut new_inbox);
@@ -398,9 +397,9 @@ mod tests {
     fn an_empty_room_closes_and_its_code_stops_working() {
         let mut room = Fixture::new();
         let ana = room.join("ana");
-        let (connection, _inbox) = room.connect(&ana);
+        let (_, _inbox) = room.connect(&ana);
         assert!(room.sweep_after(TTL * 2).is_empty());
-        room.rooms.leave(connection, room.now);
+        room.rooms.leave(&ana.session_token, room.now);
         assert!(room.sweep_after(TTL - GRACE).is_empty());
         assert_eq!(room.sweep_after(GRACE), [ana.room_id]);
         let result = room

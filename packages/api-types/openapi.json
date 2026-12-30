@@ -89,6 +89,34 @@
         }
       }
     },
+    "/rooms/leave": {
+      "post": {
+        "summary": "Leaves right away. A dropped connection only counts as leaving after a while. It is not\na WebSocket message because browsers lose those while a page closes.",
+        "operationId": "leave_room",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveRoom"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/session": {
       "get": {
         "summary": "Presence and envelopes. Send `ClientMessage`, receive `ServerMessage`, both as JSON text.",
@@ -145,21 +173,6 @@
                 "type": "string",
                 "enum": [
                   "envelope"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "Leaves right away. A dropped connection only counts as leaving after a while.",
-            "required": [
-              "type"
-            ],
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "leave"
                 ]
               }
             }
@@ -254,6 +267,17 @@
           "session_token": {
             "type": "string",
             "description": "Secret that authenticates the WebSocket."
+          }
+        }
+      },
+      "LeaveRoom": {
+        "type": "object",
+        "required": [
+          "session_token"
+        ],
+        "properties": {
+          "session_token": {
+            "type": "string"
           }
         }
       },

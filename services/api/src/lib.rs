@@ -83,6 +83,7 @@ fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(http::health))
         .routes(routes!(http::create_room))
         .routes(routes!(http::join_room))
+        .routes(routes!(http::leave_room))
         .routes(routes!(socket::connect))
 }
 

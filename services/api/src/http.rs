@@ -7,7 +7,7 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use backseat_api_types::{CreateRoom, ErrorBody, ErrorCode, JoinRoom, Joined};
+use backseat_api_types::{CreateRoom, ErrorBody, ErrorCode, JoinRoom, Joined, LeaveRoom};
 use uuid::Uuid;
 
 use crate::{App, code, db, is_public_key};
@@ -124,6 +124,23 @@ pub async fn join_room(
         state.wrong_codes.hit(address, now);
     }
     Ok(Json(joined?))
+}
+
+/// Leaves right away. A dropped connection only counts as leaving after a while. It is not
+/// a WebSocket message because browsers lose those while a page closes.
+#[utoipa::path(
+    post,
+    path = "/rooms/leave",
+    request_body = LeaveRoom,
+    responses((status = NO_CONTENT), (status = "4XX", body = ErrorBody))
+)]
+pub async fn leave_room(
+    State(app): State<Arc<App>>,
+    body: Result<Json<LeaveRoom>, JsonRejection>,
+) -> Result<StatusCode, Failure> {
+    let Json(LeaveRoom { session_token }) = body?;
+    app.state().rooms.leave(&session_token, Instant::now());
+    Ok(StatusCode::NO_CONTENT)
 }
 
 fn check(name: &str, public_key: &str) -> Result<String, ErrorCode> {

@@ -54,6 +54,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rooms/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leaves right away. A dropped connection only counts as leaving after a while. It is not
+         *     a WebSocket message because browsers lose those while a page closes.
+         */
+        post: operations["leave_room"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/session": {
         parameters: {
             query?: never;
@@ -86,9 +106,6 @@ export interface components {
             to: string;
             /** @enum {string} */
             type: "envelope";
-        } | {
-            /** @enum {string} */
-            type: "leave";
         };
         CreateRoom: {
             name: string;
@@ -123,6 +140,9 @@ export interface components {
              */
             room_id: string;
             /** @description Secret that authenticates the WebSocket. */
+            session_token: string;
+        };
+        LeaveRoom: {
             session_token: string;
         };
         /** @description LiveKit access. The tokens are short-lived: use the ones from the latest `welcome`. */
@@ -245,6 +265,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Joined"];
                 };
+            };
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    leave_room: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeaveRoom"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             "4XX": {
                 headers: {

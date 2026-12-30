@@ -8,3 +8,6 @@ target/
 node_modules/
 .tools/
 *.h264
+
+# Build output of the web app
+dist/

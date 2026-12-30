@@ -75,11 +75,7 @@ async fn relay(
                 let Some(Ok(message)) = message else { return Ok(()) };
                 last_seen = Instant::now();
                 match message {
-                    Message::Text(text) => {
-                        if !receive(app, connection, &text)? {
-                            return Ok(());
-                        }
-                    }
+                    Message::Text(text) => receive(app, connection, &text)?,
                     Message::Binary(_) => return Err(ErrorCode::RequestInvalid),
                     Message::Ping(_) | Message::Pong(_) => {}
                     Message::Close(_) => return Ok(()),
@@ -95,8 +91,7 @@ async fn relay(
     }
 }
 
-/// Returns false when the person left.
-fn receive(app: &App, connection: Connection, text: &str) -> Result<bool, ErrorCode> {
+fn receive(app: &App, connection: Connection, text: &str) -> Result<(), ErrorCode> {
     let now = Instant::now();
     match serde_json::from_str(text).map_err(|_| ErrorCode::RequestInvalid)? {
         ClientMessage::Hello { .. } => Err(ErrorCode::RequestInvalid),
@@ -111,11 +106,7 @@ fn receive(app: &App, connection: Connection, text: &str) -> Result<bool, ErrorC
             }
             let rooms = &mut app.state().rooms;
             rooms.relay(connection, to, sender_key, envelope, now);
-            Ok(true)
-        }
-        ClientMessage::Leave => {
-            app.state().rooms.leave(connection, now);
-            Ok(false)
+            Ok(())
         }
     }
 }

@@ -1,0 +1,12 @@
+{
+  "name": "@backseat/room",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@backseat/api-types": "0.0.0",
+    "@backseat/e2ee": "0.0.0",
+    "livekit-client": "^2.26.3"
+  }
+}

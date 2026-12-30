@@ -188,7 +188,8 @@ async fn two_people_join_and_exchange_envelopes(pool: PgPool) {
         sender.rotate();
     }
 
-    bia_socket.send(&ClientMessage::Leave).await;
+    let body = json!({ "session_token": bia.session_token });
+    assert_eq!(server.post("/rooms/leave", body).await.status(), 204);
     let Some(ServerMessage::PersonLeft { person_id }) = ana_socket.next().await else {
         panic!("ana did not hear that bia left");
     };
@@ -291,7 +292,7 @@ async fn the_socket_refuses_what_is_out_of_place(pool: PgPool) {
     for first in [
         "",
         "{}",
-        r#"{"type":"leave"}"#,
+        r#"{"type":"envelope"}"#,
         r#"{"type":"hello","session_token":"x"}"#,
     ] {
         let mut socket = server.socket().await;

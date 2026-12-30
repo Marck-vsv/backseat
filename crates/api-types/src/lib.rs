@@ -23,6 +23,11 @@ pub struct JoinRoom {
 }
 
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
+pub struct LeaveRoom {
+    pub session_token: String,
+}
+
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
 pub struct Joined {
     /// Goes into the envelope context. Codes can be reused, this never is.
     pub room_id: Uuid,
@@ -66,8 +71,6 @@ pub enum ClientMessage {
         sender_key: String,
         envelope: String,
     },
-    /// Leaves right away. A dropped connection only counts as leaving after a while.
-    Leave,
 }
 
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
