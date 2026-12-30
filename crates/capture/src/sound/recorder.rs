@@ -1,24 +1,33 @@
-//! Junta seleção, capturas e mixer durante uma gravação.
+//! Joins selection, captures and mixer into a live stream of sound.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ops::ControlFlow;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
-use crate::mixer::{Frame, Limiter, Mixer, MixerStats, SAMPLE_RATE, SourceId};
-use crate::process_tree::{Pid, ProcessTree};
-use crate::report;
-use crate::selection::{Decision, Reason, Rules, select};
-use crate::win::loopback::{Capture, Content, Packet};
-use crate::win::{clock_100ns, processes, sessions};
+use super::loopback::{Capture, Content, Packet};
+use super::mixer::{Frame, Limiter, Mixer, MixerStats, SAMPLE_RATE, SourceId};
+use super::process_tree::{Pid, ProcessTree};
+use super::selection::{Decision, Reason, Rules, select};
+use super::{clock_100ns, processes, sessions};
 
 const SCAN_INTERVAL: Duration = Duration::from_millis(500);
-const TICK: Duration = Duration::from_millis(20);
-/// Espera antes de fechar cada trecho, para dar tempo de os pacotes chegarem.
-const HOLD_BACK: i64 = SAMPLE_RATE as i64 / 5;
-/// Depois de tantas falhas seguidas, o programa fica fora até o fim.
+const TICK: Duration = Duration::from_millis(10);
+/// After this many failures, the program stays out until the end.
 const MAX_FAILURES: u32 = 3;
 
-/// PID e data de criação, porque o Windows reutiliza PIDs.
+pub enum Event<'a> {
+    /// What happens to a program, whenever it changes.
+    Decided {
+        tree: &'a ProcessTree,
+        pid: Pid,
+        decision: &'a Decision,
+    },
+    /// A program or an output is missing from the sound. The rest goes on.
+    Failed(String),
+}
+
+/// PID and creation time, because Windows reuses PIDs.
 type ProcessKey = (Pid, Option<u64>);
 
 struct Active {
@@ -29,41 +38,39 @@ struct Active {
 
 #[derive(Debug, Default)]
 pub struct Summary {
-    /// Erros mostrados durante a gravação. Vazio se tudo entrou como devia.
-    pub errors: u32,
     pub mixer: MixerStats,
     pub lowest_gain: f32,
 }
 
 struct Recorder<'a> {
     rules: &'a Rules,
-    log: &'a mut dyn FnMut(String),
+    observe: &'a mut dyn FnMut(Event),
     origin: u64,
     mixer: Mixer,
     sender: Sender<Packet>,
     packets: Receiver<Packet>,
     next_source: SourceId,
     active: HashMap<SourceId, Active>,
-    /// Quem já teve sessão continua capturado até fechar, para não perder o
-    /// começo de cada som em programas que abrem e fecham sessões.
+    /// Whoever had a session stays captured until it closes, to not lose the start of each
+    /// sound in programs that open and close sessions.
     known: BTreeSet<ProcessKey>,
     failures: HashMap<ProcessKey, u32>,
     decisions: BTreeMap<Pid, Decision>,
     tree: ProcessTree,
-    errors: u32,
 }
 
-/// Grava por `duration` e entrega o som já limitado para `sink`.
+/// Gives `sink` the sound, already limited, until it breaks. `hold_back` is how long each
+/// part waits for late packets: it is delay for whoever listens. Needs COM on the thread.
 pub fn record(
     rules: &Rules,
-    duration: Duration,
-    log: &mut dyn FnMut(String),
-    mut sink: impl FnMut(&[Frame]) -> Result<(), String>,
+    hold_back: Duration,
+    observe: &mut dyn FnMut(Event),
+    mut sink: impl FnMut(&[Frame]) -> ControlFlow<()>,
 ) -> Result<Summary, String> {
     let (sender, packets) = mpsc::channel();
     let mut recorder = Recorder {
         rules,
-        log,
+        observe,
         origin: clock_100ns(),
         mixer: Mixer::default(),
         sender,
@@ -74,28 +81,26 @@ pub fn record(
         failures: HashMap::new(),
         decisions: BTreeMap::new(),
         tree: ProcessTree::default(),
-        errors: 0,
     };
+    let hold_back = (hold_back.as_secs_f64() * SAMPLE_RATE as f64) as i64;
     let mut limiter = Limiter::new();
-    let total = (duration.as_secs_f64() * SAMPLE_RATE as f64) as i64;
     let mut next_scan = Instant::now();
-    while recorder.mixer.position() < total {
+    loop {
         if Instant::now() >= next_scan {
             next_scan = Instant::now() + SCAN_INTERVAL;
             recorder.scan()?;
         }
         recorder.receive();
-        let until = (recorder.now() - HOLD_BACK).min(total);
-        let mut frames = recorder.mixer.drain_until(until);
+        let mut frames = recorder.mixer.drain_until(recorder.now() - hold_back);
         limiter.process(&mut frames);
-        sink(&frames)?;
+        if sink(&frames).is_break() {
+            return Ok(Summary {
+                mixer: recorder.mixer.stats(),
+                lowest_gain: limiter.lowest_gain,
+            });
+        }
         std::thread::sleep(TICK);
     }
-    Ok(Summary {
-        errors: recorder.errors,
-        mixer: recorder.mixer.stats(),
-        lowest_gain: limiter.lowest_gain,
-    })
 }
 
 impl Recorder<'_> {
@@ -108,14 +113,8 @@ impl Recorder<'_> {
         self.frame_at(clock_100ns())
     }
 
-    fn say(&mut self, text: String) {
-        let seconds = self.now() as f64 / SAMPLE_RATE as f64;
-        (self.log)(format!("[{seconds:6.1}s] {text}"));
-    }
-
     fn fail(&mut self, text: String) {
-        self.errors += 1;
-        self.say(format!("ERRO: {text}"));
+        (self.observe)(Event::Failed(text));
     }
 
     fn receive(&mut self) {
@@ -129,7 +128,7 @@ impl Recorder<'_> {
                     if let Some(active) = self.active.remove(&source) {
                         self.mixer.end_source(source, self.now());
                         *self.failures.entry(active.key).or_default() += 1;
-                        self.fail(format!("a captura de {} parou: {error}", active.name));
+                        self.fail(format!("the capture of {} stopped: {error}", active.name));
                     }
                 }
             }
@@ -137,8 +136,8 @@ impl Recorder<'_> {
     }
 
     fn scan(&mut self) -> Result<(), String> {
-        // Sem a lista de processos não dá para garantir o filtro: melhor parar.
-        let mut tree = processes::snapshot().map_err(|e| format!("ao listar os processos: {e}"))?;
+        // Without the process list nothing guarantees the filter: better to stop.
+        let mut tree = processes::snapshot().map_err(|e| format!("listing the processes: {e}"))?;
         tree.remember_closed(&self.tree);
         match sessions::list() {
             Ok(sessions) => {
@@ -150,7 +149,7 @@ impl Recorder<'_> {
                     self.known.insert((session.pid, created));
                 }
             }
-            Err(error) => self.fail(format!("ao listar as sessões: {error}")),
+            Err(error) => self.fail(format!("listing the sound sessions: {error}")),
         }
         self.known.retain(|&(pid, created)| {
             pid == 0
@@ -158,20 +157,22 @@ impl Recorder<'_> {
         });
         let pids = self.known.iter().map(|&(pid, _)| pid).collect();
         let decisions = select(&tree, &pids, self.rules);
-        self.log_changes(&tree, &decisions);
+        self.report_changes(&tree, &decisions);
         self.apply(&tree, &decisions);
         self.decisions = decisions;
         self.tree = tree;
         Ok(())
     }
 
-    fn log_changes(&mut self, tree: &ProcessTree, decisions: &BTreeMap<Pid, Decision>) {
-        for (pid, decision) in decisions {
-            // Quem não foi pedido só polui a tela.
+    fn report_changes(&mut self, tree: &ProcessTree, decisions: &BTreeMap<Pid, Decision>) {
+        for (&pid, decision) in decisions {
             let quiet = *decision == Decision::Skip(Reason::NotRequested);
-            if !quiet && self.decisions.get(pid) != Some(decision) {
-                let program = report::program(tree, *pid);
-                self.say(format!("{program}: {}", report::decision(tree, decision)));
+            if !quiet && self.decisions.get(&pid) != Some(decision) {
+                (self.observe)(Event::Decided {
+                    tree,
+                    pid,
+                    decision,
+                });
             }
         }
     }
@@ -179,7 +180,7 @@ impl Recorder<'_> {
     fn apply(&mut self, tree: &ProcessTree, decisions: &BTreeMap<Pid, Decision>) {
         let key = |pid: Pid| (pid, tree.get(pid).and_then(|p| p.created));
 
-        // Quem passou a ser proibido sai antes de tudo, junto com o som ainda não entregue.
+        // Whoever became forbidden leaves first, along with the sound not yet given out.
         let forbidden = self.sources_where(|active| {
             key(active.key.0) == active.key
                 && matches!(decisions.get(&active.key.0), Some(Decision::Skip(_)))
@@ -198,7 +199,7 @@ impl Recorder<'_> {
             }
             let source = self.next_source;
             self.next_source += 1;
-            let name = report::program(tree, pid);
+            let name = tree.get(pid).map(|p| p.name.clone()).unwrap_or_default();
             match Capture::start(pid, source, self.sender.clone()) {
                 Ok(capture) => {
                     let active = Active {
@@ -211,12 +212,12 @@ impl Recorder<'_> {
                 }
                 Err(error) => {
                     *self.failures.entry(key).or_default() += 1;
-                    self.fail(format!("não deu para capturar {name}: {error}"));
+                    self.fail(format!("could not capture {name}: {error}"));
                 }
             }
         }
 
-        // Troca entre pai e filho: um termina no mesmo quadro em que o outro começa.
+        // Handover between parent and child: one ends on the same frame the other starts.
         let cut = self.now();
         let mut handed_over = Vec::new();
         let replaced = self.sources_where(|active| {
@@ -224,7 +225,7 @@ impl Recorder<'_> {
             match decisions.get(&pid) {
                 _ if key(pid) != active.key => true,
                 Some(Decision::Capture) => false,
-                // Se a captura do pai falhou, o filho continua com a dele.
+                // If the capture of the parent failed, the child keeps its own.
                 Some(Decision::CoveredBy(top)) => started.iter().any(|(_, started)| started == top),
                 _ => true,
             }

@@ -1,6 +1,6 @@
-//! Codificador H.264 da GPU pelo Media Foundation. Serve para NVIDIA, Intel e AMD.
+//! H.264 encoder of the GPU through Media Foundation, for NVIDIA, Intel and AMD.
 
-// Os nomes dos eventos vêm assim do Windows.
+// Windows names the events this way.
 #![allow(non_upper_case_globals)]
 
 use std::mem::ManuallyDrop;
@@ -12,13 +12,13 @@ use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::System::Variant::VARIANT;
 use windows::core::{GUID, Interface, PWSTR, Result};
 
-use crate::gpu::{Adapter, Gpu, Size};
-use crate::h264;
+use super::gpu::{Adapter, Gpu, Size};
+use super::h264;
 
 pub struct Settings {
     pub size: Size,
     pub frame_rate: u32,
-    /// Em bits por segundo.
+    /// In bits per second.
     pub bitrate: u32,
 }
 
@@ -26,17 +26,17 @@ pub struct Settings {
 pub struct Encoded {
     pub data: Vec<u8>,
     pub key: bool,
-    /// O mesmo valor entregue com a imagem, em 100 ns.
+    /// The same value given with the image, in 100 ns.
     pub time: i64,
 }
 
-/// O Media Foundation permite chamar o codificador assíncrono de várias threads.
+/// Media Foundation allows calling the asynchronous encoder from several threads.
 #[derive(Clone)]
 struct Shared<T>(T);
 unsafe impl<T> Send for Shared<T> {}
 
 impl<T> Shared<T> {
-    // Um método faz a closure capturar o invólucro inteiro, e não o campo.
+    // A method makes the closure capture the whole wrapper instead of the field.
     fn into_inner(self) -> T {
         self.0
     }
@@ -46,13 +46,13 @@ pub struct Encoder {
     pub name: String,
     transform: IMFTransform,
     codec: ICodecAPI,
-    /// Um aviso para cada imagem que o codificador aceita receber.
+    /// One message for each image the encoder is ready to take.
     ready: Receiver<()>,
     thread: Option<JoinHandle<Result<()>>>,
     frame_duration: i64,
 }
 
-/// Codificadores H.264 da placa, com o nome de cada um.
+/// H.264 encoders of the card, with their names.
 pub fn available(adapter: &Adapter) -> Result<Vec<(String, IMFActivate)>> {
     let output = MFT_REGISTER_TYPE_INFO {
         guidMajorType: MFMediaType_Video,
@@ -62,7 +62,7 @@ pub fn available(adapter: &Adapter) -> Result<Vec<(String, IMFActivate)>> {
     unsafe {
         let mut attributes = None;
         MFCreateAttributes(&mut attributes, 1)?;
-        let attributes = attributes.expect("sem atributos");
+        let attributes = attributes.expect("no attributes");
         let luid = std::slice::from_raw_parts(
             (&raw const adapter.luid).cast::<u8>(),
             size_of_val(&adapter.luid),
@@ -110,7 +110,7 @@ fn media_type(format: &GUID, settings: &Settings) -> Result<IMFMediaType> {
         kind.SetUINT64(&MF_MT_FRAME_RATE, pair(settings.frame_rate, 1))?;
         kind.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, pair(1, 1))?;
         kind.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)?;
-        // Sem isto o navegador pode adivinhar as cores errado.
+        // Without it the browser can guess the colors wrong.
         kind.SetUINT32(&MF_MT_VIDEO_PRIMARIES, MFVideoPrimaries_BT709.0 as u32)?;
         kind.SetUINT32(&MF_MT_TRANSFER_FUNCTION, MFVideoTransFunc_709.0 as u32)?;
         kind.SetUINT32(&MF_MT_YUV_MATRIX, MFVideoTransferMatrix_BT709.0 as u32)?;
@@ -120,7 +120,7 @@ fn media_type(format: &GUID, settings: &Settings) -> Result<IMFMediaType> {
 }
 
 impl Encoder {
-    /// `output` roda na thread do codificador, a cada quadro pronto.
+    /// `output` runs on the encoder's thread, for each finished frame.
     pub fn start(
         gpu: &Gpu,
         adapter: &Adapter,
@@ -133,14 +133,14 @@ impl Encoder {
         for (name, activate) in available(adapter).map_err(failed)? {
             match configure(gpu, adapter, &activate, settings) {
                 Ok((transform, codec)) => {
-                    let output = output.take().expect("só um codificador é iniciado");
+                    let output = output.take().expect("only one encoder starts");
                     return Self::run(name, transform, codec, settings, output).map_err(failed);
                 }
                 Err(error) => problems.push(format!("{name}: {error}")),
             }
         }
         if problems.is_empty() {
-            return Err(format!("{} não tem codificador H.264", adapter.name));
+            return Err(format!("{} has no H.264 encoder", adapter.name));
         }
         Err(problems.join("; "))
     }
@@ -159,9 +159,9 @@ impl Encoder {
             transform.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0)?;
         }
         let thread = std::thread::Builder::new()
-            .name("codificador".into())
+            .name("encoder".into())
             .spawn(move || collect(&shared.into_inner(), &accept, output))
-            .expect("não deu para abrir a thread do codificador");
+            .expect("could not start the encoder thread");
         Ok(Self {
             name,
             transform,
@@ -172,7 +172,7 @@ impl Encoder {
         })
     }
 
-    /// Devolve `false` se o codificador está ocupado e a imagem foi descartada.
+    /// Returns `false` if the encoder is busy and the image was dropped.
     pub fn encode(&mut self, image: &ID3D11Texture2D, time: i64) -> Result<bool> {
         if self.ready.try_recv().is_err() {
             return Ok(false);
@@ -210,7 +210,7 @@ impl Encoder {
         }
         match self.thread.take().map(JoinHandle::join) {
             Some(Ok(result)) => result.map_err(|error| error.to_string()),
-            _ => Err("a thread do codificador morreu".into()),
+            _ => Err("the encoder thread died".into()),
         }
     }
 }
@@ -228,7 +228,7 @@ fn configure(
 
         let (mut token, mut manager) = (0, None);
         MFCreateDXGIDeviceManager(&mut token, &mut manager)?;
-        let manager: IMFDXGIDeviceManager = manager.expect("sem gerenciador D3D");
+        let manager: IMFDXGIDeviceManager = manager.expect("no D3D manager");
         manager.ResetDevice(&gpu.device, token)?;
         transform.ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER, manager.as_raw() as usize)?;
 
@@ -242,18 +242,18 @@ fn configure(
             &CODECAPI_AVEncCommonMeanBitRate,
             VARIANT::from(settings.bitrate),
         )?;
-        // Ajustes que alguns drivers recusam. Sem eles o vídeo ainda funciona.
+        // Some drivers refuse these. The video works without them.
         for (property, value) in [
-            // Na Intel, este modo aceita um quadro por vez e não sustenta 60 fps (medido).
+            // On Intel this mode takes one frame at a time and does not keep 60 fps (measured).
             (&CODECAPI_AVLowLatencyMode, VARIANT::from(!adapter.is_intel)),
             (&CODECAPI_AVEncMPVDefaultBPictureCount, VARIANT::from(0u32)),
-            // Quadros-chave só a pedido: os periódicos são grandes e travavam a imagem.
+            // Key frames only on request: periodic ones are large and froze the picture.
             (
                 &CODECAPI_AVEncMPVGOPSize,
                 VARIANT::from(settings.frame_rate * 3600),
             ),
-            // Folga de 1/8 de segundo, em bytes. Com mais, uma troca de cena gera um
-            // quadro enorme, que atrasa os próximos e trava a imagem (medido).
+            // Room for 1/8 of a second, in bytes. With more, a scene change makes a huge
+            // frame that delays the next ones and freezes the picture (measured).
             (
                 &CODECAPI_AVEncCommonBufferSize,
                 VARIANT::from(settings.bitrate / 8 / 8),
@@ -271,7 +271,7 @@ fn configure(
     }
 }
 
-/// Recebe os avisos do codificador até ele terminar.
+/// Handles the encoder's events until it finishes.
 fn collect(
     transform: &IMFTransform,
     accept: &Sender<()>,
@@ -300,7 +300,7 @@ fn take_output(transform: &IMFTransform) -> Result<Option<Encoded>> {
     let mut status = 0;
     let result = unsafe { transform.ProcessOutput(0, &mut buffers, &mut status) };
     let [mut buffer] = buffers;
-    // Os dois campos não são liberados sozinhos.
+    // These two fields are not released by themselves.
     let sample = unsafe {
         ManuallyDrop::drop(&mut buffer.pEvents);
         ManuallyDrop::take(&mut buffer.pSample)

@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+backseat-capture = { path = "../../crates/capture" }
 backseat-api-types = { path = "../../crates/api-types" }
 backseat-e2ee = { path = "../../crates/e2ee" }
 base64 = "0.23"

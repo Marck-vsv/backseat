@@ -1,4 +1,4 @@
-//! Leitura do fluxo H.264 em Annex B. Lógica pura.
+//! Reads the H.264 stream in Annex B. Pure logic.
 
 const SPS: u8 = 7;
 const PPS: u8 = 8;
@@ -6,7 +6,7 @@ const KEY_SLICE: u8 = 5;
 
 const START_CODE: [u8; 4] = [0, 0, 0, 1];
 
-/// Unidades (NAL) do pacote, sem os marcadores de início.
+/// NAL units of the packet, without the start codes.
 fn units(data: &[u8]) -> impl Iterator<Item = &[u8]> {
     let mut starts = Vec::new();
     let mut index = 0;
@@ -25,7 +25,7 @@ fn units(data: &[u8]) -> impl Iterator<Item = &[u8]> {
         .chain([data.len()])
         .collect();
     starts.into_iter().zip(ends).filter_map(|(start, end)| {
-        // Uma unidade nunca termina em zero: os que sobram são do próximo marcador.
+        // A unit never ends in zero: those belong to the next start code.
         let unit = &data[start..end];
         let length = unit.iter().rposition(|&byte| byte != 0)? + 1;
         Some(&unit[..length])
@@ -41,13 +41,13 @@ pub struct AccessUnit {
     pub key: bool,
 }
 
-/// Prepara a saída do codificador para cifrar e enviar.
+/// Gets the encoder's output ready to be encrypted and sent.
 ///
-/// - Todo marcador passa a ter 4 bytes. O WebRTC remonta o quadro assim do outro
-///   lado, e com marcadores de 3 bytes, como os da Intel, o conteúdo mudaria no
-///   caminho e a decifração falharia.
-/// - Quadros-chave sempre levam os parâmetros, para quem entra no meio. Se o
-///   codificador não os repetir, eles vêm de `header`.
+/// - Every start code gets 4 bytes. WebRTC rebuilds the frame this way on the other side,
+///   so with 3 bytes, as Intel makes them, the content would change on the way and fail
+///   to decrypt.
+/// - Key frames always carry the parameters, for whoever arrives later. If the encoder
+///   does not repeat them, they come from `header`.
 pub fn prepare(data: &[u8], header: &[u8]) -> AccessUnit {
     let kinds: Vec<_> = units(data).map(kind).collect();
     let key = kinds.contains(&KEY_SLICE);
@@ -79,7 +79,7 @@ mod tests {
         let unit = prepare(&mixed, &HEADER);
         assert_eq!(unit.data, expected);
         assert!(!unit.key);
-        // Preparar de novo não muda nada, como acontece ao remontar no destino.
+        // Doing it again changes nothing, as when the other side rebuilds the frame.
         assert_eq!(prepare(&unit.data, &HEADER).data, expected);
     }
 

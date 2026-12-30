@@ -176,6 +176,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "backseat-capture"
+version = "0.0.0"
+dependencies = [
+ "windows",
+ "windows-core 0.101.0",
+]
+
+[[package]]
 name = "backseat-e2ee"
 version = "0.0.0"
 dependencies = [
@@ -3315,6 +3323,7 @@ name = "video-probe"
 version = "0.0.0"
 dependencies = [
  "backseat-api-types",
+ "backseat-capture",
  "backseat-e2ee",
  "base64 0.23.1",
  "clap",

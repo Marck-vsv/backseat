@@ -1,4 +1,4 @@
-//! Captura do som de um processo e dos filhos dele.
+//! Captures the sound of a process and its children.
 
 use std::mem::ManuallyDrop;
 use std::sync::Arc;
@@ -19,12 +19,12 @@ use windows::Win32::System::Threading::{
 use windows::Win32::System::Variant::VT_BLOB;
 use windows::core::{Error, HRESULT, IUnknown, Interface, Ref, implement, w};
 
+use super::mixer::{Frame, SourceId};
+use super::process_tree::Pid;
 use super::{OwnedHandle, init_com, wave_format};
-use crate::mixer::{Frame, SourceId};
-use crate::process_tree::Pid;
 
 const ACTIVATION_TIMEOUT: Duration = Duration::from_secs(5);
-/// 200 ms de folga para a thread de captura atrasar sem perder som.
+/// 200 ms, so that a late capture thread loses nothing.
 const BUFFER_100NS: i64 = 2_000_000;
 
 pub struct Packet {
@@ -34,11 +34,11 @@ pub struct Packet {
 
 pub enum Content {
     Audio {
-        /// Momento do primeiro quadro em 100 ns. `None` se o Windows marcou como inválido.
+        /// Time of the first frame in 100 ns. `None` if Windows marked it as invalid.
         clock: Option<u64>,
         frames: Vec<Frame>,
     },
-    /// A captura parou por erro e não manda mais nada.
+    /// The capture stopped and sends nothing else.
     Failed(String),
 }
 
@@ -48,12 +48,12 @@ pub struct Capture {
 }
 
 impl Capture {
-    /// Só volta depois que a captura começou ou falhou.
+    /// Only returns after the capture started or failed.
     pub fn start(pid: Pid, source: SourceId, packets: Sender<Packet>) -> Result<Self, String> {
         let stop = Arc::new(AtomicBool::new(false));
         let (ready, started) = mpsc::channel();
         let thread = std::thread::Builder::new()
-            .name(format!("captura-{pid}"))
+            .name(format!("sound-{pid}"))
             .spawn({
                 let stop = stop.clone();
                 move || run(pid, source, &packets, &stop, &ready)
@@ -66,7 +66,7 @@ impl Capture {
         match started.recv() {
             Ok(Ok(())) => Ok(capture),
             Ok(Err(error)) => Err(error.to_string()),
-            Err(_) => Err("a thread de captura morreu ao iniciar".into()),
+            Err(_) => Err("the capture thread died while starting".into()),
         }
     }
 }
@@ -102,7 +102,7 @@ fn run(
     };
     let _ = ready.send(Ok(()));
     unsafe {
-        // Prioridade de áudio, para um jogo pesado não atrasar a captura. Sem ela ainda funciona.
+        // Audio priority, so that a heavy game does not delay it. It works without it.
         let _ = AvSetMmThreadCharacteristicsW(w!("Pro Audio"), &mut 0);
         if let Err(error) = pump(&stream, source, packets, stop) {
             let _ = packets.send(Packet {
@@ -148,7 +148,7 @@ unsafe fn pump(
 ) -> windows::core::Result<()> {
     while !stop.load(Ordering::Relaxed) {
         unsafe {
-            // O prazo existe só para conferir `stop` se não vier som nenhum.
+            // The timeout is only there to check `stop` when no sound comes.
             if WaitForSingleObject(stream.event.0, 100) == WAIT_FAILED {
                 return Err(Error::from_thread());
             }
@@ -203,8 +203,8 @@ fn activate(pid: Pid) -> windows::core::Result<IAudioClient> {
             },
         },
     };
-    // O PROPVARIANT aponta para `params`, que está na pilha. Sem o ManuallyDrop,
-    // o destrutor tentaria liberar essa memória.
+    // The PROPVARIANT points to `params`, which is on the stack. Without ManuallyDrop its
+    // destructor would try to free that memory.
     let variant = ManuallyDrop::new(PROPVARIANT {
         Anonymous: PROPVARIANT_0 {
             Anonymous: ManuallyDrop::new(PROPVARIANT_0_0 {

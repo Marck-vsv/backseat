@@ -46,10 +46,11 @@ Quando alguém sai, quem transmite cria outra chave de mídia e a envia só a qu
 | `packages/i18n` | Textos em pt-BR e inglês | Funciona |
 | `packages/api-types` | Tipos gerados do OpenAPI | Gerado, não editar |
 | `services/api` | Salas, presença, envelopes e tokens | Funciona |
+| `crates/capture` | Captura o som por programa e a tela, e codifica na GPU | Funciona |
 | `crates/e2ee` | Fecha e abre envelopes no Rust | Funciona |
 | `crates/api-types` | Contrato da API, fonte dos tipos | Funciona |
 | `shared/testdata` | Vetores que conferem Rust e web | |
-| `prototypes` | Provas de captura de som e vídeo, fora do workspace | Viram o app para Windows |
+| `prototypes` | Medem `crates/capture` com tons e imagens de teste, fora do workspace | Ferramentas de teste |
 
 Ainda não existem: o app para Windows, o deploy e o painel.
 

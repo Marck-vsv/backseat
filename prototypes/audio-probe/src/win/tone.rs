@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
 
-use super::wave_format;
-use crate::mixer::{Frame, SAMPLE_RATE};
+use backseat_capture::sound::mixer::{Frame, SAMPLE_RATE};
+use backseat_capture::sound::wave_format;
 
 /// Baixo o bastante para não incomodar e longe do limitador (-30 dBFS).
 pub const AMPLITUDE: f32 = 0.0316;

@@ -1,10 +1,10 @@
-//! Decide quais programas entram no som. Lógica pura, sem chamadas ao Windows.
+//! Decides which programs get into the sound. Pure logic, without calls to Windows.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use crate::process_tree::{Pid, Process, ProcessTree};
+use super::process_tree::{Pid, Process, ProcessTree};
 
-/// Excluídos pelo nome, um processo de cada vez: um jogo aberto pelo Discord entra.
+/// Excluded by name, one process at a time: a game opened by Discord gets in.
 const DISCORD: [&str; 4] = [
     "discord.exe",
     "discordptb.exe",
@@ -12,20 +12,20 @@ const DISCORD: [&str; 4] = [
     "discorddevelopment.exe",
 ];
 
-/// Pai de quase tudo que a pessoa abre. Capturar a árvore dele seria capturar o
-/// desktop inteiro, inclusive um Discord aberto depois.
+/// Parent of almost everything that people open. Capturing its tree would capture the
+/// whole desktop, including a Discord opened later.
 const SHELL: &str = "explorer.exe";
 
 #[derive(Debug, Clone)]
 pub struct Rules {
     pub own_pid: Pid,
-    /// Só o autoteste desliga, porque os tons são filhos do próprio probe.
+    /// Only the self-test turns it off, because the tones are children of the probe itself.
     pub exclude_own_children: bool,
-    /// Nomes que saem com toda a árvore (`--excluir`).
+    /// Names that stay out with their whole tree.
     pub excluded: Vec<String>,
-    /// Se não for vazio, só estes programas e os filhos deles entram (`--somente`).
+    /// If not empty, only these programs and their children get in.
     pub only: Vec<String>,
-    /// Limita aos filhos destes processos. O autoteste usa para ignorar o resto do PC.
+    /// Only children of these processes. The self-test uses it to ignore the rest of the PC.
     pub only_under: Vec<Pid>,
 }
 
@@ -41,7 +41,7 @@ impl Rules {
     }
 }
 
-/// Aceita `jogo` e `Jogo.EXE` como `jogo.exe`.
+/// Takes `game` and `Game.EXE` as `game.exe`.
 pub fn normalize_name(name: &str) -> String {
     let name = name.trim().to_lowercase();
     if name.ends_with(".exe") {
@@ -54,7 +54,7 @@ pub fn normalize_name(name: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Decision {
     Capture,
-    /// Já entra pela captura do pai direto.
+    /// Already in, through the capture of its direct parent.
     CoveredBy(Pid),
     Skip(Reason),
 }
@@ -68,7 +68,7 @@ pub enum Reason {
     ExcludedByUser,
     NotRequested,
     Shell,
-    /// Capturar este programa traria junto o processo excluído indicado.
+    /// Capturing this program would bring this excluded process along.
     ContainsExcluded(Pid),
 }
 
@@ -104,13 +104,13 @@ fn is_requested(tree: &ProcessTree, rules: &Rules, process: &Process) -> bool {
     in_scope && matches
 }
 
-/// `sessions` são os PIDs com sessão de som. O PID 0 são os sons do sistema.
+/// `sessions` are the PIDs with a sound session. PID 0 is the system sounds.
 pub fn select(
     tree: &ProcessTree,
     sessions: &BTreeSet<Pid>,
     rules: &Rules,
 ) -> BTreeMap<Pid, Decision> {
-    // Conta também quem está calado agora, porque pode tocar som a qualquer momento.
+    // Silent ones count too, because they can play something at any time.
     let excluded: HashSet<Pid> = tree
         .iter()
         .filter(|process| tree.is_running(process.pid))
@@ -123,9 +123,9 @@ pub fn select(
         decisions.insert(pid, decide_alone(tree, rules, &excluded, pid));
     }
 
-    // Medido no Windows 11 (build 26300): a captura traz o processo e os filhos
-    // diretos, mas não os netos. Por isso só o pai direto cobre alguém, e a
-    // decisão dele precisa sair antes.
+    // Measured on Windows 11 (build 26300): the capture brings the process and its direct
+    // children, but not the grandchildren. So only the direct parent covers someone, and
+    // its decision has to come first.
     let mut captured: Vec<Pid> = decisions
         .iter()
         .filter(|(_, decision)| **decision == Decision::Capture)
@@ -142,7 +142,7 @@ pub fn select(
     decisions
 }
 
-/// Decisão sem olhar para as outras sessões.
+/// Decision without looking at the other sessions.
 fn decide_alone(tree: &ProcessTree, rules: &Rules, excluded: &HashSet<Pid>, pid: Pid) -> Decision {
     if pid == 0 {
         return Decision::Skip(Reason::SystemSounds);
@@ -177,7 +177,7 @@ mod tests {
 
     const OWN: Pid = 900;
 
-    /// (pid, pai, nome). A ordem na lista é a ordem de criação.
+    /// (pid, parent, name), in order of creation.
     fn tree(processes: &[(Pid, Pid, &str)]) -> ProcessTree {
         ProcessTree::new(
             processes
@@ -257,7 +257,7 @@ mod tests {
         let result = run(&tree, &[1, 2, 3, 4], &rules());
         assert_eq!(result[&1], Capture);
         assert_eq!(result[&2], CoveredBy(1));
-        // O 2 não tem captura própria, então não cobre o 3.
+        // 2 has no capture of its own, so it does not cover 3.
         assert_eq!(result[&3], Capture);
         assert_eq!(result[&4], CoveredBy(3));
     }
@@ -286,7 +286,7 @@ mod tests {
             (3, 1, "jogo.exe"),
             (4, 3, "ajudante.exe"),
         ]);
-        // O Discord ainda não tem sessão de som, mas já impede a captura do pai.
+        // Discord has no sound session yet, but already prevents capturing the parent.
         let result = run(&tree, &[1, 3, 4], &rules());
         assert_eq!(result[&1], Skip(Reason::ContainsExcluded(2)));
         assert_eq!(result[&3], Capture);
@@ -336,20 +336,20 @@ mod tests {
         let result = run(&tree, &[2, 3, 4], &rules);
         assert_eq!(result[&2], Capture);
         assert_eq!(result[&3], Skip(Reason::NotRequested));
-        // Pedir um programa não anula as exclusões fixas.
+        // Asking for a program does not lift the fixed exclusions.
         assert_eq!(result[&4], Skip(Reason::Discord));
     }
 
     #[test]
     fn reused_pid_does_not_make_a_game_part_of_the_own_app() {
-        // O probe nasceu depois do jogo e ganhou o PID do pai morto dele.
+        // The app was born after the game and got the PID of its dead parent.
         let tree = tree(&[(2, OWN, "jogo.exe"), (OWN, 0, "probe.exe")]);
         assert_eq!(run(&tree, &[2], &rules())[&2], Capture);
     }
 
     #[test]
     fn reused_pid_with_discord_below_is_not_captured() {
-        // A data desmente a ligação, mas não sabemos se a captura do Windows confere.
+        // The date denies the link, but Windows may not check it when capturing.
         let tree = tree(&[(2, 1, "Discord.exe"), (1, 0, "jogo.exe")]);
         assert_eq!(
             run(&tree, &[1], &rules())[&1],

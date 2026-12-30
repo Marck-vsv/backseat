@@ -1,4 +1,4 @@
-//! Placas de vídeo, monitores e conversão da imagem, tudo sem sair da GPU.
+//! Graphics cards, monitors and image conversion, all without leaving the GPU.
 
 use windows::Win32::Devices::Display::*;
 use windows::Win32::Foundation::{HMODULE, LUID, RECT};
@@ -27,7 +27,7 @@ pub struct Monitor {
     pub handle: HMONITOR,
     pub name: String,
     pub size: Size,
-    /// Placa que alimenta o monitor, se o Windows informar.
+    /// Card that drives the monitor, if Windows tells.
     pub adapter: Option<LUID>,
 }
 
@@ -53,10 +53,10 @@ pub fn adapters() -> Result<Vec<Adapter>> {
     Ok(found)
 }
 
-/// Nome de cada monitor ligado e a placa que o alimenta.
+/// Name of each connected monitor and the card that drives it.
 ///
-/// Em notebooks com duas placas, o DXGI diz que o monitor é da placa dedicada, por
-/// causa do `NvOptimusEnablement`, mesmo quando quem o alimenta é a integrada.
+/// On laptops with two cards, DXGI says the monitor belongs to the dedicated one because
+/// of `NvOptimusEnablement`, even when the integrated one drives it.
 fn connections() -> Result<Vec<(String, LUID)>> {
     let (mut path_count, mut mode_count) = (0, 0);
     let (mut paths, mut modes);
@@ -95,7 +95,7 @@ fn connections() -> Result<Vec<(String, LUID)>> {
 
 pub fn monitors() -> Result<Vec<Monitor>> {
     let mut found = Vec::new();
-    // Só serve para escolher a placa padrão: sem isto, tudo ainda funciona.
+    // Only used to pick the default card: everything works without it.
     let connections = connections().unwrap_or_default();
     for adapter in adapters()? {
         for index in 0.. {
@@ -143,10 +143,10 @@ impl Gpu {
             )?;
         }
         let gpu = Self {
-            device: device.expect("D3D11 devolveu sucesso sem dispositivo"),
-            context: context.expect("D3D11 devolveu sucesso sem contexto"),
+            device: device.expect("D3D11 returned no device"),
+            context: context.expect("D3D11 returned no context"),
         };
-        // O codificador usa o mesmo dispositivo em outra thread.
+        // The encoder uses the same device on another thread.
         let threads: ID3D11Multithread = gpu.context.cast()?;
         unsafe {
             let _ = threads.SetMultithreadProtected(true);
@@ -179,12 +179,12 @@ impl Gpu {
             self.device
                 .CreateTexture2D(&description, None, Some(&mut texture))?;
         }
-        Ok(texture.expect("D3D11 devolveu sucesso sem textura"))
+        Ok(texture.expect("D3D11 returned no texture"))
     }
 }
 
-/// Maior retângulo com a proporção da fonte que cabe no destino, centralizado e com
-/// medidas pares, como o NV12 exige.
+/// Largest rectangle with the proportion of the source that fits the target, centered
+/// and with even sides, as NV12 requires.
 pub fn fit(source: Size, target: Size) -> RECT {
     let scale = f64::min(
         target.width as f64 / source.width as f64,
@@ -206,10 +206,10 @@ pub fn fit(source: Size, target: Size) -> RECT {
     }
 }
 
-/// Quantas imagens o codificador pode segurar antes de reaproveitarmos a primeira.
+/// How many images the encoder can hold before the first one is reused.
 const POOL: usize = 10;
 
-/// Redimensiona e converte de BGRA para NV12, o formato que o codificador aceita.
+/// Resizes and converts from BGRA to NV12, the format the encoder takes.
 pub struct Converter {
     video: ID3D11VideoDevice,
     context: ID3D11VideoContext1,
@@ -277,7 +277,7 @@ impl Converter {
                     &description,
                     Some(&mut view),
                 )?;
-                outputs.push((texture, view.expect("sem visão de saída")));
+                outputs.push((texture, view.expect("no output view")));
             }
             Ok(Self {
                 video,
@@ -316,7 +316,7 @@ impl Converter {
                 0,
                 std::slice::from_ref(&stream),
             );
-            // O campo não é liberado sozinho, e isto roda 60 vezes por segundo.
+            // The field is not released by itself, and this runs 60 times a second.
             std::mem::ManuallyDrop::drop(&mut stream.pInputSurface);
             result?;
         }

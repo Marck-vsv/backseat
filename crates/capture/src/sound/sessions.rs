@@ -7,25 +7,25 @@ use windows::Win32::Media::Audio::{
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, STGM_READ};
 use windows::core::Interface;
 
-use crate::process_tree::Pid;
+use super::process_tree::Pid;
 
 #[derive(Debug, Clone)]
 pub struct Session {
-    /// 0 para os sons do sistema.
+    /// 0 for the system sounds.
     pub pid: Pid,
     pub device: String,
-    /// Tocando agora, e não só aberta.
+    /// Playing now, and not just open.
     pub playing: bool,
 }
 
 #[derive(Debug, Default)]
 pub struct Sessions {
     pub list: Vec<Session>,
-    /// Saídas que não puderam ser lidas. As outras continuam valendo.
+    /// Outputs that could not be read. The others still count.
     pub errors: Vec<String>,
 }
 
-/// Sessões de som de todas as saídas ativas. Exige o COM ligado na thread.
+/// Sound sessions of every active output. Needs COM started on the thread.
 pub fn list() -> windows::core::Result<Sessions> {
     let mut sessions = Sessions::default();
     unsafe {
@@ -33,15 +33,15 @@ pub fn list() -> windows::core::Result<Sessions> {
             CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
         let devices = enumerator.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
         for index in 0..devices.GetCount()? {
-            // O dispositivo pode ser desligado no meio da leitura.
+            // The device can be unplugged while it is being read.
             let result = devices.Item(index).and_then(|device| {
-                let name = device_name(&device).unwrap_or_else(|_| "saída sem nome".into());
+                let name = device_name(&device).unwrap_or_else(|_| "unnamed output".into());
                 read_device(&device, &name, &mut sessions.list)
             });
             if let Err(error) = result {
                 sessions
                     .errors
-                    .push(format!("saída de som {index}: {error}"));
+                    .push(format!("sound output {index}: {error}"));
             }
         }
     }

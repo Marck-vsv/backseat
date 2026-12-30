@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+backseat-capture = { path = "../../crates/capture" }
 clap = { version = "4.6", features = ["derive"] }
 hound = "3.5"
 windows-core = "0.101"

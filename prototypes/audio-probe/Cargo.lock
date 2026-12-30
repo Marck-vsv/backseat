@@ -56,8 +56,17 @@ dependencies = [
 name = "audio-probe"
 version = "0.0.0"
 dependencies = [
+ "backseat-capture",
  "clap",
  "hound",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
+name = "backseat-capture"
+version = "0.0.0"
+dependencies = [
  "windows",
  "windows-core",
 ]

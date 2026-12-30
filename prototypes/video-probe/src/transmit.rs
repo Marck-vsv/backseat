@@ -9,12 +9,13 @@ use tokio::runtime::Runtime;
 use windows::Win32::Foundation::FILETIME;
 use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 
-use crate::encoder::{Encoder, Settings};
-use crate::gpu::{Adapter, Converter, Gpu, Monitor};
 use crate::job::Job;
 use crate::publish::{self, Access, MediaKey, Publisher};
-use crate::source::{ScreenCapture, Source, TestPattern};
+use crate::source::{Source, TestPattern};
 use crate::viewer::{self, Role, Stats};
+use backseat_capture::screen::encoder::{Encoder, Settings};
+use backseat_capture::screen::gpu::{Adapter, Converter, Gpu, Monitor};
+use backseat_capture::screen::source::ScreenCapture;
 
 const VIEWER_TIMEOUT: Duration = Duration::from_secs(30);
 const PROGRESS_INTERVAL: Duration = Duration::from_secs(5);

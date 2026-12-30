@@ -1,7 +1,7 @@
 //! Textos mostrados na tela.
 
-use crate::process_tree::{Pid, ProcessTree};
-use crate::selection::{Decision, Reason};
+use backseat_capture::sound::process_tree::{Pid, ProcessTree};
+use backseat_capture::sound::selection::{Decision, Reason};
 
 pub fn program(tree: &ProcessTree, pid: Pid) -> String {
     match tree.get(pid) {

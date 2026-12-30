@@ -1,6 +1,6 @@
 //! Medição de tons na gravação.
 
-use crate::mixer::{Frame, SAMPLE_RATE};
+use backseat_capture::sound::mixer::{Frame, SAMPLE_RATE};
 
 /// Piso usado quando não há sinal, para não devolver menos infinito.
 const FLOOR_DB: f64 = -140.0;

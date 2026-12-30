@@ -1,9 +1,6 @@
 mod analysis;
-mod mixer;
-mod process_tree;
-mod recorder;
+mod recording;
 mod report;
-mod selection;
 mod selftest;
 mod win;
 
@@ -13,8 +10,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use backseat_capture::sound::selection::{self, Rules, normalize_name};
+use backseat_capture::sound::{init_com, mixer, processes, sessions};
 use clap::{Args, Parser, Subcommand};
-use selection::{Rules, normalize_name};
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -77,28 +75,27 @@ impl Filter {
 }
 
 fn main() -> ExitCode {
-    let result =
-        win::init_com()
-            .map_err(|error| error.to_string())
-            .and_then(|()| match Cli::parse().command {
-                Command::Listar(filter) => list(&filter.rules()),
-                Command::Gravar {
-                    segundos,
-                    saida,
-                    filter,
-                } => record(&filter.rules(), Duration::from_secs(segundos), &saida),
-                Command::Autoteste => match selftest::run()? {
-                    true => Ok(()),
-                    false => Err("o autoteste não passou".into()),
-                },
-                Command::Tom {
-                    hz,
-                    espera_ms,
-                    silencio_ms,
-                    vida_ms,
-                    proximo,
-                } => selftest::run_helper(hz, [espera_ms, silencio_ms, vida_ms], &proximo),
-            });
+    let result = init_com()
+        .map_err(|error| error.to_string())
+        .and_then(|()| match Cli::parse().command {
+            Command::Listar(filter) => list(&filter.rules()),
+            Command::Gravar {
+                segundos,
+                saida,
+                filter,
+            } => record(&filter.rules(), Duration::from_secs(segundos), &saida),
+            Command::Autoteste => match selftest::run()? {
+                true => Ok(()),
+                false => Err("o autoteste não passou".into()),
+            },
+            Command::Tom {
+                hz,
+                espera_ms,
+                silencio_ms,
+                vida_ms,
+                proximo,
+            } => selftest::run_helper(hz, [espera_ms, silencio_ms, vida_ms], &proximo),
+        });
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -109,8 +106,8 @@ fn main() -> ExitCode {
 }
 
 fn list(rules: &Rules) -> Result<()> {
-    let sessions = win::sessions::list().map_err(|e| format!("ao listar as sessões: {e}"))?;
-    let tree = win::processes::snapshot().map_err(|e| format!("ao listar os processos: {e}"))?;
+    let sessions = sessions::list().map_err(|e| format!("ao listar as sessões: {e}"))?;
+    let tree = processes::snapshot().map_err(|e| format!("ao listar os processos: {e}"))?;
     let mut devices: BTreeMap<_, BTreeSet<String>> = BTreeMap::new();
     for session in &sessions.list {
         let state = if session.playing { "tocando" } else { "parado" };
@@ -146,7 +143,7 @@ fn record(rules: &Rules, duration: Duration, path: &Path) -> Result<()> {
     let mut wav = hound::WavWriter::create(path, spec).map_err(failed)?;
     let (mut peak, mut unsaved) = (0.0f32, 0);
     let mut log = |line: String| println!("{line}");
-    let summary = recorder::record(rules, duration, &mut log, |frames| {
+    let summary = recording::record(rules, duration, &mut log, |frames| {
         for sample in frames.iter().flatten() {
             peak = peak.max(sample.abs());
             wav.write_sample((sample * i16::MAX as f32).round() as i16)

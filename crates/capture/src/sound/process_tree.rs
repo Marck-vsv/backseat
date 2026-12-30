@@ -1,4 +1,4 @@
-//! Árvore de processos. Lógica pura: recebe um retrato pronto dos processos.
+//! Process tree. Pure logic: it takes a snapshot of the processes.
 
 use std::collections::{HashMap, HashSet};
 
@@ -9,7 +9,7 @@ pub struct Process {
     pub pid: Pid,
     pub parent_pid: Pid,
     pub name: String,
-    /// Data de criação em unidades de 100 ns. `None` se o Windows negou a consulta.
+    /// Creation time in 100 ns. `None` if Windows refused to tell.
     pub created: Option<u64>,
 }
 
@@ -17,7 +17,7 @@ pub struct Process {
 pub struct ProcessTree {
     processes: HashMap<Pid, Process>,
     children: HashMap<Pid, Vec<Pid>>,
-    /// Já fecharam, mas ainda ligam os descendentes vivos aos ancestrais.
+    /// Already closed, but still link living descendants to their ancestors.
     closed: HashSet<Pid>,
 }
 
@@ -25,7 +25,7 @@ impl ProcessTree {
     pub fn new(processes: impl IntoIterator<Item = Process>) -> Self {
         let mut tree = Self::default();
         for process in processes {
-            // O PID 0 é o processo ocioso, que consta como pai dele mesmo.
+            // PID 0 is the idle process, which is its own parent.
             if process.pid != 0 {
                 tree.children
                     .entry(process.parent_pid)
@@ -37,9 +37,9 @@ impl ProcessTree {
         tree
     }
 
-    /// Guarda da leitura anterior os processos que fecharam e deixaram filhos.
-    /// Sem isso, o filho de um programa excluído voltaria a entrar no som quando
-    /// o pai fechasse.
+    /// Keeps, from the previous snapshot, the processes that closed and left children.
+    /// Without it, the child of an excluded program would get back into the sound when
+    /// the parent closed.
     pub fn remember_closed(&mut self, previous: &Self) {
         let mut pending: Vec<Pid> = self.processes.keys().copied().collect();
         while let Some(pid) = pending.pop() {
@@ -50,7 +50,7 @@ impl ProcessTree {
             let Some(parent) = previous.parent(pid) else {
                 continue;
             };
-            // O PID do filho também pode ter sido reutilizado entre as leituras.
+            // The PID of the child may also have been reused between snapshots.
             if previous.get(pid) != self.get(pid) {
                 continue;
             }
@@ -76,8 +76,8 @@ impl ProcessTree {
         self.processes.values()
     }
 
-    /// O Windows reutiliza PIDs: um "pai" criado depois do filho é outro processo.
-    /// Sem as duas datas não dá para desmentir a ligação, então ela vale.
+    /// Windows reuses PIDs: a "parent" created after the child is another process.
+    /// Without both dates the link cannot be denied, so it counts.
     fn is_real_link(parent: &Process, child: &Process) -> bool {
         match (parent.created, child.created) {
             (Some(parent), Some(child)) => parent <= child,
@@ -91,12 +91,12 @@ impl ProcessTree {
             .filter(|parent| Self::is_real_link(parent, child))
     }
 
-    /// Ancestrais confirmados, do mais próximo ao mais distante.
+    /// Confirmed ancestors, from the closest to the farthest.
     pub fn ancestors(&self, pid: Pid) -> Vec<Pid> {
         let mut found = Vec::new();
         let mut current = pid;
         while let Some(parent) = self.parent(current) {
-            // Sem as datas, PIDs reutilizados podem formar um ciclo.
+            // Without the dates, reused PIDs can form a cycle.
             if parent.pid == pid || found.contains(&parent.pid) {
                 break;
             }
@@ -106,9 +106,9 @@ impl ProcessTree {
         found
     }
 
-    /// Todos os que apontam para esta árvore pelo PID do pai, mesmo que a data
-    /// desminta. A Microsoft não documenta se a captura confere a data, então
-    /// esta visão serve para decidir se é seguro capturar a árvore inteira.
+    /// Everyone that points to this tree by the parent PID, even if the date denies it.
+    /// Microsoft does not document if the capture checks the date, so this view decides if
+    /// it is safe to capture the whole tree.
     pub fn possible_descendants(&self, root: Pid) -> HashSet<Pid> {
         let mut found = HashSet::new();
         let mut pending = vec![root];
@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn reused_parent_pid_is_not_a_parent() {
-        // O pai original do 2 morreu, e o PID 1 foi para um processo mais novo.
+        // The original parent of 2 died, and PID 1 went to a newer process.
         let tree = ProcessTree::new([process(1, 0, 50), process(2, 1, 10), process(3, 2, 20)]);
         assert!(tree.parent(2).is_none());
         assert_eq!(tree.possible_descendants(1), HashSet::from([2, 3]));
@@ -160,14 +160,14 @@ mod tests {
     #[test]
     fn closed_parents_keep_the_family_together() {
         let first = ProcessTree::new([process(1, 0, 1), process(2, 1, 2), process(3, 2, 3)]);
-        // O 1 e o 2 fecham em momentos diferentes.
+        // 1 and 2 close at different times.
         let mut second = ProcessTree::new([process(1, 0, 1), process(3, 2, 3)]);
         second.remember_closed(&first);
         let mut third = ProcessTree::new([process(3, 2, 3)]);
         third.remember_closed(&second);
         assert_eq!(third.ancestors(3), vec![2, 1]);
         assert!(third.is_running(3) && !third.is_running(2) && !third.is_running(1));
-        // Quem fechou sem deixar filhos é esquecido.
+        // Whoever closed without leaving children is forgotten.
         let mut fourth = ProcessTree::new([process(9, 0, 9)]);
         fourth.remember_closed(&third);
         assert!(fourth.get(2).is_none());

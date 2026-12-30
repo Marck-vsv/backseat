@@ -1,6 +1,6 @@
 # Captura no Windows
 
-O que os protótipos `prototypes/audio-probe` e `prototypes/video-probe` provaram. Medido em dezembro de 2026, no Windows 11 build 26300, em um notebook com placas Intel e NVIDIA. AMD não foi testada.
+O que `crates/capture` precisa respeitar, provado pelos `autoteste` de `prototypes/audio-probe` e `prototypes/video-probe`. Medido em dezembro de 2026, no Windows 11 build 26300, em um notebook com placas Intel e NVIDIA. AMD não foi testada.
 
 ## Som
 

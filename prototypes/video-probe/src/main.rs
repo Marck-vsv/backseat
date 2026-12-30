@@ -1,9 +1,6 @@
 //! Protótipo 0.0, Parte B: 1080p a 60 fps codificado na GPU e publicado no LiveKit.
 
 mod browser;
-mod encoder;
-mod gpu;
-mod h264;
 mod job;
 mod publish;
 mod room;
@@ -23,9 +20,9 @@ use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
 
+use backseat_capture::screen::encoder::{self, Settings};
+use backseat_capture::screen::gpu::{self, Adapter, Size};
 use browser::Browser;
-use encoder::Settings;
-use gpu::{Adapter, Size};
 use transmit::{Input, Report, Session};
 use viewer::{Role, Stats};
 

@@ -8,7 +8,7 @@ use livekit::webrtc::video_frame::{EncodedFrameType, EncodedVideoCodec, EncodedV
 use livekit::webrtc::video_source::native::NativeVideoSource;
 use livekit::webrtc::video_source::{RtcVideoSource, VideoResolution};
 
-use crate::encoder::{Encoded, Settings};
+use backseat_capture::screen::encoder::{Encoded, Settings};
 
 pub const IDENTITY: &str = "transmissor";
 

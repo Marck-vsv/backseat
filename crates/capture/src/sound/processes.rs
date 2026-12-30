@@ -7,7 +7,7 @@ use windows::Win32::System::Threading::{
 };
 
 use super::OwnedHandle;
-use crate::process_tree::{Pid, Process, ProcessTree};
+use super::process_tree::{Pid, Process, ProcessTree};
 
 pub fn snapshot() -> windows::core::Result<ProcessTree> {
     let mut processes = Vec::new();

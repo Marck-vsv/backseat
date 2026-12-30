@@ -21,11 +21,12 @@ use tokio::runtime::Runtime;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
-use crate::encoder::{Encoder, Settings};
-use crate::gpu::{Adapter, Converter, Gpu};
 use crate::publish::{self, Access, Publisher};
-use crate::source::{ScreenCapture, Source, TestPattern};
+use crate::source::{Source, TestPattern};
 use crate::transmit::{Input, MIN_BITRATE};
+use backseat_capture::screen::encoder::{Encoder, Settings};
+use backseat_capture::screen::gpu::{Adapter, Converter, Gpu};
+use backseat_capture::screen::source::ScreenCapture;
 
 const KEY_RING_SIZE: u32 = 16;
 /// Time for the envelopes to arrive before the new key is used.

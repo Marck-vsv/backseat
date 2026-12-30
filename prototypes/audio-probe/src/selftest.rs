@@ -10,13 +10,13 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use crate::analysis::tone_level_db;
-use crate::mixer::{Frame, Mixer, SAMPLE_RATE};
-use crate::process_tree::Pid;
-use crate::recorder;
-use crate::selection::Rules;
+use crate::recording;
 use crate::win::job::Job;
-use crate::win::loopback::{Capture, Content};
-use crate::win::{clock_100ns, init_com};
+use backseat_capture::sound::loopback::{Capture, Content};
+use backseat_capture::sound::mixer::{Frame, Mixer, SAMPLE_RATE};
+use backseat_capture::sound::process_tree::Pid;
+use backseat_capture::sound::selection::Rules;
+use backseat_capture::sound::{clock_100ns, init_com};
 
 /// Diferença máxima entre dois tons que deviam sair iguais.
 const MAX_DIFFERENCE_DB: f64 = 1.5;
@@ -169,7 +169,7 @@ fn record(rules: &Rules, seconds: f64) -> Result<Vec<Frame>, String> {
     let mut recording = Vec::new();
     let mut log = |line: String| println!("    {line}");
     let duration = Duration::from_secs_f64(seconds);
-    let summary = recorder::record(rules, duration, &mut log, |frames| {
+    let summary = recording::record(rules, duration, &mut log, |frames| {
         recording.extend_from_slice(frames);
         Ok(())
     })?;
