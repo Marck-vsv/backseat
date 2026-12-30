@@ -1,0 +1,123 @@
+# The whole server. See "Servidor" in the README.
+name: backseat
+
+x-service: &service
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  web:
+    <<: *service
+    image: backseat-web
+    build: { context: .., dockerfile: infra/Dockerfile, target: web }
+    environment:
+      DOMAIN: ${DOMAIN:?}
+    ports: ["80:80", "443:443"]
+    volumes:
+      # Certificates. Without them, every restart would ask for new ones, and there is a limit.
+      - caddy:/data
+    networks: [public]
+
+  # Never more than one copy: who is in each room lives in its memory.
+  api:
+    <<: *service
+    image: backseat-api
+    build: { context: .., dockerfile: infra/Dockerfile, target: api }
+    environment:
+      LISTEN: 0.0.0.0:8080
+      NO_COLOR: "1"
+      BEHIND_PROXY: "true"
+      DATABASE_URL: postgres://backseat:${POSTGRES_PASSWORD:?}@postgres/backseat
+      LIVEKIT_URL: wss://${DOMAIN}
+      LIVEKIT_API_KEY: backseat
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?}
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 1s
+    networks: [public, data]
+
+  livekit:
+    <<: *service
+    image: livekit/livekit-server:v1.14.1
+    environment:
+      NODE_IP: ${PUBLIC_IP:?}
+      LIVEKIT_KEYS: "backseat: ${LIVEKIT_API_SECRET}"
+      # The internal address is for TURN, which runs in here too and may not be able to reach
+      # the public one from inside.
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          advertise_internal_ip: true
+        turn:
+          enabled: true
+          domain: turn.${DOMAIN}
+          udp_port: 443
+          tls_port: 5349
+          external_tls: true
+          proxy_protocol: true
+          proxy_protocol_trusted_cidrs: [172.30.77.0/24]
+          allow_restricted_peer_cidrs: [172.30.77.10/32]
+    ports: ["443:443/udp", "7881:7881", "7882:7882/udp"]
+    networks:
+      public: { ipv4_address: 172.30.77.10 }
+
+  postgres:
+    <<: *service
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: backseat
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: ["postgres:/var/lib/postgresql"]
+    healthcheck:
+      # Over TCP, because the setup of a new database only listens on the socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "backseat"]
+      interval: 30s
+      start_period: 30s
+      start_interval: 1s
+    networks: [data]
+
+  # One copy a day, for a week.
+  backup:
+    <<: *service
+    image: postgres:18-alpine
+    environment:
+      PGHOST: postgres
+      PGUSER: backseat
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      postgres: { condition: service_healthy }
+    init: true
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          file=/backups/backseat-$$(date +%F).dump
+          pg_dump -Fc -f $$file.part && mv $$file.part $$file && echo "saved $$file"
+          find /backups -mtime +7 -delete
+          sleep 1d
+        done
+    volumes: ["backups:/backups"]
+    networks: [data]
+
+volumes:
+  caddy:
+  postgres:
+  backups:
+
+networks:
+  public:
+    ipam:
+      config: [{ subnet: 172.30.77.0/24 }]
+  data:
+    internal: true

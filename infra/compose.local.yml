@@ -1,0 +1,14 @@
+# On top of compose.yml, to test the server on this PC. Used by `npm run e2e:server`.
+# PUBLIC_IP is the address of the PC in its own network.
+name: backseat-test
+
+services:
+  web:
+    ports: !override ["127.0.0.1:8443:443", "${PUBLIC_IP}:443:443"]
+  api:
+    environment:
+      LIVEKIT_URL: wss://localhost:8443
+    # Straight to the API, for the test transmitter, which only speaks HTTP to it.
+    ports: ["127.0.0.1:8090:8080"]
+  livekit:
+    ports: !override ["${PUBLIC_IP}:443:443/udp", "${PUBLIC_IP}:7881:7881", "${PUBLIC_IP}:7882:7882/udp"]

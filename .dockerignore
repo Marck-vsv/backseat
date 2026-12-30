@@ -1,0 +1,14 @@
+*
+!.cargo
+!Cargo.toml
+!Cargo.lock
+!apps
+!crates
+!infra/Caddyfile
+!package.json
+!package-lock.json
+!packages
+!services
+**/dist
+**/gen
+**/node_modules
