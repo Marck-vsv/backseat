@@ -13,7 +13,7 @@ interface ScreenPictureProps {
   detail: number;
   /** Milliseconds between pictures. */
   every: number;
-  /** Keeps the last picture. */
+  /** Takes only one picture. */
   frozen?: boolean;
 }
 
@@ -21,8 +21,7 @@ interface ScreenPictureProps {
 export function ScreenPicture({ screen, width, height, detail, every, frozen }: ScreenPictureProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    if (frozen) return;
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
     const scale = Math.min(detail / width, (detail * HEIGHT) / WIDTH / height);
     const [across, down] = [Math.round(width * scale), Math.round(height * scale)];
@@ -37,7 +36,7 @@ export function ScreenPicture({ screen, width, height, detail, every, frozen }: 
           target.getContext("2d")?.putImageData(picture, left, top);
         }
       }
-      timer = setTimeout(take, every);
+      if (!frozen) timer = setTimeout(take, every);
     };
     void take();
     return () => {

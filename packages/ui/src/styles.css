@@ -532,7 +532,7 @@ button {
   height: 100%;
 }
 
-.queued[data-paused="true"] > canvas {
+[data-paused="true"] > canvas {
   opacity: 0.25;
 }
 

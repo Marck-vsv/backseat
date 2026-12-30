@@ -11,6 +11,8 @@ import {
   LinkIcon,
   LockIcon,
   SettingsIcon,
+  SizeIcon,
+  StopIcon,
   TransmitIcon,
 } from "./icons.tsx";
 import { Tile } from "./tile.tsx";
@@ -33,7 +35,7 @@ export interface OwnStream {
 export interface RoomHost {
   own: OwnStream | undefined;
   /** What the own screen looks like now. */
-  preview: ReactNode;
+  preview(large: boolean): ReactNode;
   shortcut: string;
   glass: boolean;
   onTransmit(): void;
@@ -56,6 +58,8 @@ export function RoomView({ session, code, name, onAgain, host }: RoomViewProps) 
   const { t } = useI18n();
   const room = useSyncExternalStore(session.subscribe, session.getState);
   const [chosen, setChosen] = useState<string>();
+  /** Until the first choice, the own screen is in the middle when nothing else is. */
+  const [ownWatched, setOwnWatched] = useState<boolean>();
   const [explaining, setExplaining] = useState(false);
   const colorOf = useColors();
 
@@ -81,8 +85,15 @@ export function RoomView({ session, code, name, onAgain, host }: RoomViewProps) 
   const nameOf = (id: string) => room.people.find((person) => person.id === id)?.name ?? "";
   const watched = room.streams.filter((stream) => stream.watching);
   const enlarged = watched.find((stream) => stream.personId === chosen);
-  const tiles = enlarged ? [enlarged] : watched;
-  const queue = enlarged ? [] : room.streams.filter((stream) => !stream.watching);
+  // The next transmission starts in the middle again.
+  if (!host?.own && ownWatched !== undefined) setOwnWatched(undefined);
+  const ownTile = !!host?.own && (ownWatched ?? !watched.length);
+  const ownEnlarged = ownTile && chosen === room.personId;
+  const tiles = enlarged ? [enlarged] : ownEnlarged ? [] : watched;
+  const showOwnTile = ownTile && !enlarged;
+  const shown = tiles.length + Number(showOwnTile);
+  const focused = !!enlarged || ownEnlarged;
+  const queue = focused ? [] : room.streams.filter((stream) => !stream.watching);
   const others = room.people.filter((person) => person.id !== room.personId);
   const own = host?.own;
   const alone = !!host && !others.length;
@@ -96,8 +107,8 @@ export function RoomView({ session, code, name, onAgain, host }: RoomViewProps) 
         <main>
           {host && own && <OwnBar own={own} host={host} />}
           <div className="stage">
-            {tiles.length > 0 && (
-              <div className="tiles" data-layout={enlarged ? "enlarged" : tiles.length > 1 ? "many" : "one"}>
+            {shown > 0 && (
+              <div className="tiles" data-layout={focused ? "enlarged" : shown > 1 ? "many" : "one"}>
                 {tiles.map((stream) => {
                   const { personId } = stream;
                   return (
@@ -117,9 +128,22 @@ export function RoomView({ session, code, name, onAgain, host }: RoomViewProps) 
                     />
                   );
                 })}
+                {host && own && showOwnTile && (
+                  <OwnTile
+                    own={own}
+                    enlarged={ownEnlarged}
+                    onResize={() => setChosen(ownEnlarged ? undefined : room.personId)}
+                    onStop={() => {
+                      setChosen(undefined);
+                      setOwnWatched(false);
+                    }}
+                  >
+                    {host.preview(true)}
+                  </OwnTile>
+                )}
               </div>
             )}
-            {alone && (
+            {alone && !own && (
               <section className="waiting">
                 <CodeBubble code={code} size="medium" />
                 <h2>{t("room_empty")}</h2>
@@ -135,8 +159,8 @@ export function RoomView({ session, code, name, onAgain, host }: RoomViewProps) 
                 <p>{t(reconnecting ? "room_reconnecting" : "room_waiting_hint")}</p>
               </section>
             )}
-            {(queue.length > 0 || (own && !enlarged)) && (
-              <div className="queue" data-alone={!tiles.length}>
+            {(queue.length > 0 || (own && !ownTile && !focused)) && (
+              <div className="queue" data-alone={!shown}>
                 {queue.map((stream) => {
                   const person = nameOf(stream.personId);
                   return (
@@ -154,9 +178,16 @@ export function RoomView({ session, code, name, onAgain, host }: RoomViewProps) 
                     </div>
                   );
                 })}
-                {own && !enlarged && (
+                {host && own && !ownTile && (
                   <div className="queued" data-paused={own.paused}>
-                    {host?.preview}
+                    {host.preview(false)}
+                    <button
+                      type="button"
+                      aria-label={t("own_watch")}
+                      onClick={() => setOwnWatched(true)}
+                    >
+                      {t("stream_watch")}
+                    </button>
                     <div className="queued-text">{t(own.paused ? "own_screen_paused" : "own_screen")}</div>
                   </div>
                 )}
@@ -187,7 +218,7 @@ export function RoomView({ session, code, name, onAgain, host }: RoomViewProps) 
             </button>
           </div>
         </main>
-        {!enlarged && (
+        {!focused && (
           <aside aria-label={t("people_label")}>
             <div className="room-code">
               <CodeBubble code={code} size="small" />
@@ -290,6 +321,52 @@ function OwnBar({ own, host }: { own: OwnStream; host: RoomHost }) {
         </button>
       </div>
     </div>
+  );
+}
+
+interface OwnTileProps {
+  own: OwnStream;
+  enlarged: boolean;
+  onResize(): void;
+  onStop(): void;
+  children: ReactNode;
+}
+
+function OwnTile({ own, enlarged, onResize, onStop, children }: OwnTileProps) {
+  const { t } = useI18n();
+  const { screen, height, frameRate, paused } = own;
+  const source = t("source_screen_number", { number: screen });
+  const sizeLabel = t(enlarged ? "own_reduce" : "own_enlarge");
+  return (
+    <section className="tile" aria-label={t("own_screen")} data-paused={paused}>
+      {children}
+      <div className="tile-bar">
+        <div className="tile-text">
+          <div className="tile-name">{t(paused ? "own_screen_paused" : "own_screen")}</div>
+          <div className="tile-details">
+            {source}, {t("quality", { height, frameRate })}
+          </div>
+        </div>
+        <button
+          className="icon-button"
+          type="button"
+          aria-label={sizeLabel}
+          title={sizeLabel}
+          onClick={onResize}
+        >
+          <SizeIcon enlarged={enlarged} />
+        </button>
+        <button
+          className="icon-button"
+          type="button"
+          aria-label={t("own_unwatch")}
+          title={t("own_unwatch")}
+          onClick={onStop}
+        >
+          <StopIcon />
+        </button>
+      </div>
+    </section>
   );
 }
 

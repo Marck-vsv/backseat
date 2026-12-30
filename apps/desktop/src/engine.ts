@@ -52,19 +52,17 @@ export interface Engine {
   stop(): Promise<void>;
 }
 
-/** `notice` writes the query of `notice.html`, in the language of the moment. */
-export const createEngine = (notice: (source: Source, paused: boolean) => string): Engine => ({
+export const engine: Engine = {
   start: (options, onEvent) =>
     invoke("start_transmission", {
       ...options,
-      notice: { query: notice(options.source, options.paused) },
       events: new Channel(onEvent),
     }),
-  change: (source) => invoke("change_source", { source, notice: { query: notice(source, false) } }),
+  change: (source) => invoke("change_source", { source }),
   setPeople: (people, resend) => invoke("set_people", { people, resend }),
   pause: (paused) => invoke("pause_transmission", { paused }),
   stop: () => invoke("stop_transmission"),
-});
+};
 
 export const listScreens = () => invoke<Screen[]>("screens");
 

@@ -2,7 +2,6 @@
 
 mod capture;
 mod keys;
-mod notice;
 mod publish;
 mod source;
 mod transmission;
@@ -20,7 +19,7 @@ use serde::Serialize;
 use tauri::async_runtime::spawn_blocking;
 use tauri::ipc::{Channel, Response};
 use tauri::webview::PageLoadEvent;
-use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
 use windows::Win32::System::Threading::{
     GetCurrentProcess, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
@@ -28,7 +27,6 @@ use windows::Win32::System::Threading::{
     PROCESS_POWER_THROTTLING_STATE, ProcessPowerThrottling, SetProcessInformation,
 };
 
-use notice::Notice;
 use source::Source;
 use transmission::{Event, Place, Transmission};
 
@@ -121,38 +119,26 @@ async fn start_transmission(
     people: Vec<Person>,
     source: Source,
     paused: bool,
-    notice: Notice,
     events: Channel<Event>,
 ) -> Result<bool, Failure> {
     app.state::<Current>().get().take();
     keep_full_speed();
-    let screen = source.screen.clone();
-    let emit = {
-        let app = app.clone();
-        move |event: Event| {
-            if let Event::Paused { paused } = event {
-                notice::set_paused(&app, paused);
-            }
-            let _ = events.send(event);
-        }
+    let emit = move |event| {
+        let _ = events.send(event);
     };
     let transmission = Transmission::start(place, people, source, paused, emit).await?;
     *app.state::<Current>().get() = Some(transmission);
-    let _ = notice::show(&app, &screen, &notice);
     let (shortcuts, shortcut) = (app.global_shortcut(), pause_shortcut());
     Ok(shortcuts.is_registered(shortcut) || shortcuts.register(shortcut).is_ok())
 }
 
 #[tauri::command]
-async fn change_source(app: AppHandle, source: Source, notice: Notice) -> Result<(), Failure> {
-    let screen = source.screen.clone();
+async fn change_source(app: AppHandle, source: Source) -> Result<(), Failure> {
     let change = match &*app.state::<Current>().get() {
         Some(transmission) => transmission.change(source),
         None => return Err(Failure::Internal),
     };
-    change.await?;
-    let _ = notice::show(&app, &screen, &notice);
-    Ok(())
+    change.await
 }
 
 #[tauri::command]
@@ -177,7 +163,6 @@ async fn stop_transmission(app: AppHandle) {
 fn stop(app: &AppHandle) {
     app.state::<Current>().get().take();
     let _ = app.global_shortcut().unregister(pause_shortcut());
-    notice::close(app);
 }
 
 fn pause_shortcut() -> Shortcut {
@@ -201,6 +186,29 @@ fn keep_full_speed() {
             size_of_val(&state) as u32,
         );
     }
+}
+
+/// WebView2 refuses windows of the same app with different arguments.
+fn browser_args(app: &AppHandle) -> &str {
+    let main = &app.config().app.windows[0];
+    main.additional_browser_args.as_deref().unwrap_or_default()
+}
+
+/// The first WebRTC connection looks for video hardware, which was measured at 3 to 5 seconds and
+/// freezes the page that makes it. What a hidden page finds is there for the others.
+fn warm_up(app: &AppHandle) -> tauri::Result<()> {
+    WebviewWindowBuilder::new(app, "warm-up", WebviewUrl::App("warm-up.html".into()))
+        .visible(false)
+        .focused(false)
+        .skip_taskbar(true)
+        .additional_browser_args(browser_args(app))
+        .on_page_load(|window, page| {
+            if page.event() == PageLoadEvent::Finished {
+                let _ = window.destroy();
+            }
+        })
+        .build()?;
+    Ok(())
 }
 
 fn on_shortcut(app: &AppHandle, _: &Shortcut, event: ShortcutEvent) {
@@ -231,7 +239,6 @@ fn main() {
                 .build(),
         )
         .manage(Current::default())
-        .manage(notice::Active::default())
         .invoke_handler(tauri::generate_handler![
             screens,
             screenshot,
@@ -249,18 +256,17 @@ fn main() {
                 tauri::async_runtime::spawn(async move { stop(&app) });
             }
         })
-        .on_window_event(|window, event| match event {
-            WindowEvent::Focused(focused) if window.label() == MAIN => {
-                notice::main_focused(window.app_handle(), *focused);
+        .on_window_event(|window, event| {
+            // The other windows would keep the app running.
+            if matches!(event, WindowEvent::Destroyed) && window.label() == MAIN {
+                window.app_handle().exit(0);
             }
-            // The notice would keep the app running.
-            WindowEvent::Destroyed if window.label() == MAIN => window.app_handle().exit(0),
-            _ => {}
         })
-        .setup(|_app| {
+        .setup(|app| {
             // The installer does this for whoever installs.
             #[cfg(debug_assertions)]
-            tauri_plugin_deep_link::DeepLinkExt::deep_link(_app).register_all()?;
+            tauri_plugin_deep_link::DeepLinkExt::deep_link(app).register_all()?;
+            warm_up(app.handle())?;
             Ok(())
         })
         .run(tauri::generate_context!())

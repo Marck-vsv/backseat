@@ -21,6 +21,5 @@ export default defineConfig({
   build: {
     // WebView2 updates itself, so it is always a recent Chromium.
     target: "esnext",
-    rollupOptions: { input: ["index.html", "notice.html"] },
   },
 });

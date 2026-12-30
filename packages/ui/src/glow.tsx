@@ -27,7 +27,7 @@ function Picture() {
     const room = canvas.current?.closest(".room");
     // Blurred this much, a tiny picture twice a second is enough, and the game keeps the GPU.
     const timer = setInterval(() => {
-      const picture = room?.querySelector<HTMLVideoElement | HTMLCanvasElement>("video, .queued canvas");
+      const picture = room?.querySelector<HTMLVideoElement | HTMLCanvasElement>("video, .stage canvas");
       const ready = picture instanceof HTMLVideoElement ? picture.videoWidth > 0 : !!picture;
       if (context && picture && ready) {
         context.drawImage(picture, 0, 0, context.canvas.width, context.canvas.height);

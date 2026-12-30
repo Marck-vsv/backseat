@@ -3,13 +3,12 @@ import { type RoomHost, RoomView, useI18n } from "@backseat/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { createEngine, failureText, type Screen, type Source } from "./engine.ts";
+import { engine, failureText, type Screen, type Source } from "./engine.ts";
 import { enter } from "./enter.ts";
 import { Home } from "./home.tsx";
 import { Invite } from "./invite.tsx";
-import { noticeQuery } from "./notice-texts.ts";
 import { Picker, QUALITIES } from "./picker.tsx";
 import type { Preferences } from "./preferences.ts";
 import { ScreenPicture } from "./screen-picture.tsx";
@@ -20,7 +19,8 @@ import { TitleBar } from "./title-bar.tsx";
 import { Toast } from "./toast.tsx";
 import { type Live, Transmission } from "./transmission.ts";
 
-const PREVIEW = { detail: 480, every: 1000 };
+/** Each picture costs the processor some, so the small one comes less often. */
+const PREVIEW = { large: { detail: 1280, every: 150 }, small: { detail: 480, every: 1000 } };
 /** Time to say goodbye to the server when the window closes. */
 const GOODBYE = 1000;
 
@@ -53,10 +53,6 @@ export function App({ preferences, onPreferences }: AppProps) {
   const latest = useRef({ t, stay, busy, name: preferences.name });
   latest.current = { t, stay, busy, name: preferences.name };
   const notify = useCallback((text: string) => setToast({ text }), []);
-  const engine = useMemo(
-    () => createEngine((source, paused) => noticeQuery(latest.current.t, source, paused)),
-    [],
-  );
 
   const goIn = useCallback(
     async (name: string, code?: string) => {
@@ -76,7 +72,7 @@ export function App({ preferences, onPreferences }: AppProps) {
         setBusy(false);
       }
     },
-    [engine, notify, onPreferences],
+    [notify, onPreferences],
   );
 
   useEffect(() => {
@@ -138,16 +134,17 @@ export function App({ preferences, onPreferences }: AppProps) {
   };
   const host: RoomHost = {
     own: live && toOwn(live),
-    preview: last && (
-      <ScreenPicture
-        key={last.screen.id}
-        screen={last.screen.id}
-        width={last.screen.width}
-        height={last.screen.height}
-        frozen={!!live?.paused}
-        {...PREVIEW}
-      />
-    ),
+    preview: (large) =>
+      last && (
+        <ScreenPicture
+          key={last.screen.id}
+          screen={last.screen.id}
+          width={last.screen.width}
+          height={last.screen.height}
+          frozen={!!live?.paused}
+          {...(large ? PREVIEW.large : PREVIEW.small)}
+        />
+      ),
     shortcut: SHORTCUT,
     glass: preferences.glass,
     onTransmit: () => setDialog("picker"),
