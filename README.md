@@ -22,3 +22,7 @@ npm run dev
 | Operar a API e saber o que um reinício perde | [Servidor](docs/servidor.md) |
 | Mexer na captura de tela e de som no Windows | [Captura](docs/captura.md) |
 | Ver as rotas e mensagens da API | [OpenAPI](packages/api-types/openapi.json), gerado do código |
+
+## Licença
+
+[MIT](LICENSE).
