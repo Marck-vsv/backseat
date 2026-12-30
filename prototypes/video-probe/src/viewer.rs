@@ -51,6 +51,12 @@ pub struct Stats {
     pub freeze_seconds: f64,
     pub bytes: u64,
     pub key_frames: u64,
+    /// Quadros que chegaram inteiros, mesmo os que não foram decodificados.
+    pub received: u64,
+    /// Pode diminuir, quando um pacote dado como perdido chega atrasado.
+    pub packets_lost: i64,
+    pub retransmitted: u64,
+    pub key_requests: u64,
     pub width: u32,
     pub height: u32,
     pub decoder: String,

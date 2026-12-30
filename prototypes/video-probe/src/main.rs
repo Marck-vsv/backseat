@@ -243,6 +243,15 @@ fn show(report: &Report) {
     );
     println!("  travadas: {freezes} ({frozen:.1} s)");
     println!(
+        "  pacotes perdidos: {}, reenviados: {}, pedidos de quadro-chave: {}",
+        last.packets_lost, last.retransmitted, last.key_requests
+    );
+    println!(
+        "  quadros-chave: {}, maior quadro: {} KB",
+        report.key_frames,
+        report.largest / 1000
+    );
+    println!(
         "  pulados: {}, recusados pelo SDK: {}",
         report.skipped, report.refused
     );

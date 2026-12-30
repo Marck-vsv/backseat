@@ -1,0 +1,4 @@
+# Uma pasta de saída só, na raiz: os cabeçalhos da libwebrtc passam do limite de
+# 260 caracteres do compilador C++ se ela ficar dentro de cada protótipo.
+[build]
+target-dir = "target"

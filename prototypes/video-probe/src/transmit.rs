@@ -54,6 +54,8 @@ struct Counters {
     sent: AtomicU64,
     refused: AtomicU64,
     bytes: AtomicU64,
+    key_frames: AtomicU64,
+    largest: AtomicU64,
 }
 
 /// Médias do trecho medido, que começa quando o espectador vê o primeiro quadro.
@@ -68,6 +70,9 @@ pub struct Report {
     /// Quadros que o SDK não aceitou.
     pub refused: u64,
     pub megabits: f64,
+    pub key_frames: u64,
+    /// Maior quadro desde a última medida do espectador, em bytes.
+    pub largest: u64,
     /// Porcentagem do processador inteiro usada pelo probe.
     pub cpu: f64,
     /// Em ordem de chegada, um por segundo.
@@ -111,6 +116,21 @@ fn rate(first: &Stats, last: &Stats) -> f64 {
     }
 }
 
+/// O que mudou no segundo em que a imagem travou.
+fn freeze_line(before: &Stats, now: &Stats, largest: u64) -> String {
+    format!(
+        "TRAVOU {:.2} s: {} quadros chegaram, {} decodificados, {} pacotes perdidos, \
+         {} reenviados, {} pedidos de quadro-chave, maior quadro {} KB",
+        now.freeze_seconds - before.freeze_seconds,
+        now.received.saturating_sub(before.received),
+        now.decoded.saturating_sub(before.decoded),
+        now.packets_lost - before.packets_lost,
+        now.retransmitted.saturating_sub(before.retransmitted),
+        now.key_requests.saturating_sub(before.key_requests),
+        largest / 1000,
+    )
+}
+
 fn cpu_time() -> f64 {
     let mut times = [FILETIME::default(); 4];
     let [created, exited, kernel, user] = &mut times;
@@ -130,6 +150,7 @@ struct Baseline {
     bytes: u64,
     captured: u64,
     skipped: u64,
+    key_frames: u64,
 }
 
 pub fn run(
@@ -167,7 +188,10 @@ pub fn run(
         move |encoded| {
             if publish::send(&video, &settings, &encoded, start_us) {
                 counters.sent.fetch_add(1, Relaxed);
-                counters.bytes.fetch_add(encoded.data.len() as u64, Relaxed);
+                let size = encoded.data.len() as u64;
+                counters.bytes.fetch_add(size, Relaxed);
+                counters.key_frames.fetch_add(encoded.key as u64, Relaxed);
+                counters.largest.fetch_max(size, Relaxed);
             } else {
                 counters.refused.fetch_add(1, Relaxed);
             }
@@ -230,7 +254,15 @@ pub fn run(
                         bytes: counters.bytes.load(Relaxed),
                         captured,
                         skipped,
+                        key_frames: counters.key_frames.load(Relaxed),
                     });
+                    let largest = counters.largest.swap(0, Relaxed);
+                    report.largest = report.largest.max(largest);
+                    if let Some(before) = report.viewer.last()
+                        && stats.freezes > before.freezes
+                    {
+                        progress(freeze_line(before, &stats, largest));
+                    }
                     report.viewer.push(stats);
                 }
             }
@@ -267,6 +299,7 @@ pub fn run(
     report.captured_fps = (captured - base.captured) as f64 / seconds;
     report.encoded_fps = (counters.sent.load(Relaxed) - base.sent) as f64 / seconds;
     report.megabits = (counters.bytes.load(Relaxed) - base.bytes) as f64 * 8.0 / seconds / 1e6;
+    report.key_frames = counters.key_frames.load(Relaxed) - base.key_frames;
     report.skipped = skipped - base.skipped;
     report.refused = counters.refused.load(Relaxed);
     encoder.finish()?;

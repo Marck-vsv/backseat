@@ -93,7 +93,7 @@ impl Drop for ScreenCapture {
     }
 }
 
-const BLOCK: i32 = 32;
+const BLOCK: i32 = 16;
 const SHADES: usize = 8;
 
 /// Quatro cores fixas nos cantos, para conferir a imagem do outro lado, e uma faixa
