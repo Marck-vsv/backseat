@@ -1,5 +1,6 @@
 // Real screen-like video and sound, from the Rust transmitter to a real Chrome.
 // Needs Windows, the test database, `npm run build` and the release build of video-probe.
+// Set E2E_GPU to encode on a card that the browser is not using, such as NVIDIA.
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -24,7 +25,9 @@ let output = "";
 before(async () => {
   mkdirSync(shots, { recursive: true });
   stop = await startServices("preview");
-  transmitter = spawn(probe, ["sala", "--padrao", "--nome", "Ana", "--segundos", "80", "--api", API_URL]);
+  const args = ["sala", "--padrao", "--nome", "Ana", "--segundos", "80", "--api", API_URL];
+  if (process.env.E2E_GPU) args.push("--placa", process.env.E2E_GPU);
+  transmitter = spawn(probe, args);
   link = await new Promise<string>((resolve, reject) => {
     const read = (chunk: Buffer) => {
       output += chunk;

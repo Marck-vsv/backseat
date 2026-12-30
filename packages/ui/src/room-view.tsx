@@ -52,7 +52,7 @@ export function RoomView({ session, code, name, onAgain }: RoomViewProps) {
   const others = room.people.filter((person) => person.id !== room.personId);
   return (
     <div className="room">
-      <Glow video={tiles[0]?.video} />
+      <Glow watching={tiles.length > 0} />
       <div className="room-layout">
         <main>
           <div className="stage">

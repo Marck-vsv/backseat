@@ -1,4 +1,3 @@
-import type { Stream } from "@backseat/room";
 import { useEffect, useRef } from "react";
 
 import { Game } from "./scene.tsx";
@@ -6,11 +5,11 @@ import { Game } from "./scene.tsx";
 const INTERVAL = 500;
 
 /** The light of what is on screen, spread behind the room. */
-export function Glow({ video }: { video: Stream["video"] }) {
+export function Glow({ watching }: { watching: boolean }) {
   return (
     <div className="glow" aria-hidden="true">
-      {video ? (
-        <Picture video={video} />
+      {watching ? (
+        <Picture />
       ) : (
         <svg viewBox="0 0 640 360">
           <Game />
@@ -20,24 +19,20 @@ export function Glow({ video }: { video: Stream["video"] }) {
   );
 }
 
-function Picture({ video }: { video: NonNullable<Stream["video"]> }) {
+/** Copies the first video of the room, because playing it again would cost twice. */
+function Picture() {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const context = canvas.current?.getContext("2d");
-    if (!context) return;
-    const player = document.createElement("video");
-    player.muted = true;
-    video.attach(player);
-    const draw = () => {
-      if (player.videoWidth) context.drawImage(player, 0, 0, context.canvas.width, context.canvas.height);
-    };
-    player.addEventListener("loadeddata", draw);
+    const room = canvas.current?.closest(".room");
     // Blurred this much, a tiny picture twice a second is enough, and the game keeps the GPU.
-    const timer = setInterval(draw, INTERVAL);
-    return () => {
-      clearInterval(timer);
-      video.detach(player);
-    };
-  }, [video]);
+    const timer = setInterval(() => {
+      const video = room?.querySelector("video");
+      if (context && video?.videoWidth) {
+        context.drawImage(video, 0, 0, context.canvas.width, context.canvas.height);
+      }
+    }, INTERVAL);
+    return () => clearInterval(timer);
+  }, []);
   return <canvas ref={canvas} width={64} height={36} />;
 }
