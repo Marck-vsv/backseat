@@ -1,0 +1,5 @@
+target/
+*.wav
+
+# Acompanhamento local, fora do repositório
+/STATUS.md
