@@ -35,13 +35,13 @@ Ele cria uma sala, mostra o link e transmite uma imagem com um bipe. Sem `--padr
 | `npm test` | Sessão, chaves, volume e textos | |
 | `npm run build` e `npm run e2e` | Vídeo e som reais no Chrome | Windows, banco, LiveKit e o `video-probe` compilado com `--release` |
 
-O CI roda tudo, menos a última linha, que depende de placa de vídeo.
+Por enquanto não há verificação automática no GitHub: rode a tabela, `cargo fmt --check` e `cargo clippy --workspace --all-targets -- -D warnings` antes de cada envio.
 
 Se o `e2e` falhar por poucos quadros, a placa pode estar ocupada. `E2E_GPU=NVIDIA` escolhe outra para codificar. O motivo está em [captura](captura.md).
 
 ## Mudar a API
 
-Edite `crates/api-types` ou as rotas e rode `npm run generate:api`. O CI recusa o arquivo gerado desatualizado.
+Edite `crates/api-types` ou as rotas e rode `npm run generate:api`. O arquivo gerado vai no mesmo commit.
 
 ## Mudar a criptografia
 
