@@ -1,0 +1,220 @@
+import { ApiError, type Entered, readCode, type RoomError } from "@backseat/room";
+import { type RoomHost, RoomView, useI18n } from "@backseat/ui";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+
+import { createEngine, failureText, type Screen, type Source } from "./engine.ts";
+import { enter } from "./enter.ts";
+import { Home } from "./home.tsx";
+import { Invite } from "./invite.tsx";
+import { noticeQuery } from "./notice-texts.ts";
+import { Picker, QUALITIES } from "./picker.tsx";
+import type { Preferences } from "./preferences.ts";
+import { ScreenPicture } from "./screen-picture.tsx";
+import { roomLink } from "./server.ts";
+import { Settings } from "./settings.tsx";
+import { SHORTCUT } from "./shortcut.ts";
+import { TitleBar } from "./title-bar.tsx";
+import { Toast } from "./toast.tsx";
+import { type Live, Transmission } from "./transmission.ts";
+
+const PREVIEW = { detail: 480, every: 1000 };
+/** Time to say goodbye to the server when the window closes. */
+const GOODBYE = 1000;
+
+interface Stay extends Entered {
+  transmission: Transmission;
+}
+
+interface AppProps {
+  preferences: Preferences;
+  onPreferences(change: Partial<Preferences>): void;
+}
+
+const nothing = () => () => {};
+
+export function App({ preferences, onPreferences }: AppProps) {
+  const { t } = useI18n();
+  const [stay, setStay] = useState<Stay>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<RoomError>();
+  const [link, setLink] = useState("");
+  const [dialog, setDialog] = useState<"picker" | "invite" | "settings">();
+  const [toast, setToast] = useState<{ text: string }>();
+  const [last, setLast] = useState<{ source: Source; screen: Screen }>();
+  const transmission = stay?.transmission;
+  const live = useSyncExternalStore(
+    transmission?.subscribe ?? nothing,
+    () => transmission?.getState(),
+  );
+
+  const latest = useRef({ t, stay, busy, name: preferences.name });
+  latest.current = { t, stay, busy, name: preferences.name };
+  const notify = useCallback((text: string) => setToast({ text }), []);
+  const engine = useMemo(
+    () => createEngine((source, paused) => noticeQuery(latest.current.t, source, paused)),
+    [],
+  );
+
+  const goIn = useCallback(
+    async (name: string, code?: string) => {
+      onPreferences({ name });
+      setBusy(true);
+      setError(undefined);
+      try {
+        const entered = await enter(name, code);
+        const transmission = new Transmission(entered.session, engine, {
+          onFailure: (failure) => notify(latest.current.t(failureText(failure))),
+          onShortcutTaken: () => notify(latest.current.t("shortcut_taken", { shortcut: SHORTCUT })),
+        });
+        setStay({ ...entered, transmission });
+      } catch (error) {
+        setError(error instanceof ApiError ? error.code : "internal");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [engine, notify, onPreferences],
+  );
+
+  useEffect(() => {
+    if (!stay) return;
+    const { session, transmission } = stay;
+    const check = () => {
+      const { status, error } = session.getState();
+      if (status !== "ended") return;
+      void transmission.close();
+      setStay(undefined);
+      setDialog(undefined);
+      setLink("");
+      setError(error);
+    };
+    check();
+    return session.subscribe(check);
+  }, [stay]);
+
+  useEffect(() => {
+    const pause = listen("pause", () => latest.current.stay?.transmission.togglePause());
+    const close = getCurrentWindow().onCloseRequested(async () => {
+      const { stay } = latest.current;
+      if (!stay) return;
+      const goodbye = Promise.all([stay.transmission.close(), stay.session.leave()]);
+      await Promise.race([goodbye, new Promise((resolve) => setTimeout(resolve, GOODBYE))]);
+    });
+    return () => {
+      void pause.then((stop) => stop());
+      void close.then((stop) => stop());
+    };
+  }, []);
+
+  const openLinks = useCallback(
+    async (links: string[] | null) => {
+      const code = links?.map(readCode).find(Boolean);
+      const { stay, busy, name } = latest.current;
+      // Whoever is transmitting stays. The window is already in front to show why.
+      if (!code || busy || code === stay?.code || stay?.transmission.getState()) return;
+      await stay?.session.leave();
+      setLink(roomLink(code));
+      if (name) await goIn(name, code);
+    },
+    [goIn],
+  );
+  const started = useRef(false);
+  useEffect(() => {
+    if (!started.current) {
+      started.current = true;
+      void invoke<string[] | null>("plugin:deep-link|get_current").then(openLinks);
+    }
+    const links = listen<string[]>("deep-link://new-url", ({ payload }) => void openLinks(payload));
+    return () => void links.then((stop) => stop());
+  }, [openLinks]);
+
+  const copyLink = async () => {
+    if (!stay) return;
+    await navigator.clipboard.writeText(roomLink(stay.code));
+    notify(t("room_copied"));
+  };
+  const host: RoomHost = {
+    own: live && toOwn(live),
+    preview: last && (
+      <ScreenPicture
+        key={last.screen.id}
+        screen={last.screen.id}
+        width={last.screen.width}
+        height={last.screen.height}
+        frozen={!!live?.paused}
+        {...PREVIEW}
+      />
+    ),
+    shortcut: SHORTCUT,
+    glass: preferences.glass,
+    onTransmit: () => setDialog("picker"),
+    onPause: (paused) => transmission?.pause(paused),
+    onStop: () => {
+      void transmission?.stop();
+      notify(t("own_stopped"));
+    },
+    onInvite: () => setDialog("invite"),
+    onCopyLink: () => void copyLink(),
+    onSettings: () => setDialog("settings"),
+  };
+  const closeDialog = () => setDialog(undefined);
+  return (
+    <div className="window">
+      <TitleBar onSettings={stay ? undefined : () => setDialog("settings")} />
+      <div className="content">
+        {stay ? (
+          <RoomView
+            session={stay.session}
+            code={stay.code}
+            name={preferences.name}
+            onAgain={() => setStay(undefined)}
+            host={host}
+          />
+        ) : (
+          <Home
+            key={link}
+            name={preferences.name}
+            link={link}
+            busy={busy}
+            error={error}
+            onEnter={(name, code) => void goIn(name, code)}
+          />
+        )}
+      </div>
+      {dialog === "picker" && transmission && (
+        <Picker
+          locale={preferences.locale}
+          last={last?.source}
+          changing={!!live}
+          onClose={closeDialog}
+          onStart={async (source, screen) => {
+            await transmission.start(source);
+            setLast({ source, screen });
+            closeDialog();
+          }}
+        />
+      )}
+      {dialog === "invite" && stay && (
+        <Invite
+          code={stay.code}
+          link={roomLink(stay.code)}
+          onCopy={() => void copyLink()}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog === "settings" && (
+        <Settings preferences={preferences} onChange={onPreferences} onClose={closeDialog} />
+      )}
+      {toast && <Toast toast={toast} onDone={() => setToast(undefined)} />}
+    </div>
+  );
+}
+
+function toOwn({ source, paused, before, since }: Live): RoomHost["own"] {
+  const { height, frameRate } = QUALITIES[source.quality];
+  const elapsed = () => (paused ? before : before + Date.now() - since);
+  return { screen: source.number, height, frameRate, sound: source.sound, paused, elapsed };
+}

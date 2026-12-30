@@ -1,0 +1,32 @@
+[package]
+name = "backseat-desktop"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "backseat"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.6", features = [] }
+
+[target.'cfg(windows)'.dependencies]
+backseat-api-types = { path = "../../../crates/api-types" }
+backseat-capture = { path = "../../../crates/capture" }
+backseat-e2ee = { path = "../../../crates/e2ee" }
+base64 = "0.23"
+futures-util = "0.3"
+livekit = "0.15.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2.13", features = [] }
+tauri-plugin-deep-link = "2.6"
+tauri-plugin-global-shortcut = "2.4"
+tauri-plugin-single-instance = { version = "2.5", features = ["deep-link"] }
+tokio = { version = "1", features = ["macros", "sync", "time"] }
+uuid = "1"
+windows = { version = "0.101", features = ["Win32_System_Threading"] }
+
+[dev-dependencies]
+uuid = { version = "1", features = ["v4"] }

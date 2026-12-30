@@ -1,0 +1,37 @@
+@import "@fontsource-variable/overpass/wght.css";
+@import "@fontsource-variable/overpass-mono/wght.css";
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  display: flex;
+  justify-content: center;
+  font-family: "Overpass Variable", "Segoe UI", sans-serif;
+  font-size: 16px;
+}
+
+div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: #ffcb2e;
+  color: #1b1a12;
+  white-space: nowrap;
+
+  &[data-paused="true"] {
+    background: #c9cdd8;
+  }
+}
+
+strong {
+  font-weight: 800;
+}
+
+kbd {
+  font-family: "Overpass Mono Variable", monospace;
+  font-weight: 700;
+  font-size: 14px;
+}

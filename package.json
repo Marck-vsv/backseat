@@ -7,12 +7,13 @@
     "apps/*"
   ],
   "scripts": {
-    "check": "node scripts/check-docs.mjs && tsc -p packages/api-types && tsc -p packages/e2ee && tsc -p packages/i18n && tsc -p packages/room && tsc -p packages/ui && tsc -p apps/web",
-    "test": "node --test \"packages/*/src/**/*.test.ts\"",
+    "check": "node scripts/check-docs.mjs && tsc -p packages/api-types && tsc -p packages/e2ee && tsc -p packages/i18n && tsc -p packages/room && tsc -p packages/ui && tsc -p apps/web && tsc -p apps/desktop",
+    "test": "node --test \"packages/*/src/**/*.test.ts\" \"apps/desktop/src/**/*.test.ts\"",
     "generate:api": "cargo run -q -p backseat-api -- openapi > packages/api-types/openapi.json && npm run generate -w @backseat/api-types",
     "build": "npm run build -w @backseat/web",
     "dev": "node scripts/dev.mjs",
-    "e2e": "node --test apps/web/e2e/watch.test.ts"
+    "e2e": "node --test apps/web/e2e/watch.test.ts",
+    "app": "npm run tauri -w @backseat/desktop -- dev"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
