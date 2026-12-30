@@ -12,7 +12,7 @@ use backseat_capture::sound::wave_format;
 pub const AMPLITUDE: f32 = 0.0316;
 
 /// Exige o COM ligado na thread.
-pub fn play(frequency: f64, duration: Duration) -> windows::core::Result<()> {
+pub fn play(frequency: f64, duration: Duration, amplitude: f32) -> windows::core::Result<()> {
     unsafe {
         let enumerator: IMMDeviceEnumerator =
             CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
@@ -38,7 +38,7 @@ pub fn play(frequency: f64, duration: Duration) -> windows::core::Result<()> {
                 for index in 0..free as usize {
                     let time = position as f64 / SAMPLE_RATE as f64;
                     let sample = (std::f64::consts::TAU * frequency * time).sin() as f32;
-                    data.add(index).write([sample * AMPLITUDE; 2]);
+                    data.add(index).write([sample * amplitude; 2]);
                     position += 1;
                 }
                 writer.ReleaseBuffer(free, 0)?;

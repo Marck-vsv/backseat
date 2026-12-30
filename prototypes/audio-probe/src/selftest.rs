@@ -28,6 +28,7 @@ const HELPER_LIFETIME_MS: u64 = 30_000;
 /// Processo auxiliar: toca um tom e, se pedido, abre o próximo da corrente como filho.
 pub fn run_helper(
     frequency: f64,
+    volume: f32,
     [delay_ms, silence_ms, lifetime_ms]: [u64; 3],
     next: &[OsString],
 ) -> Result<(), String> {
@@ -43,7 +44,7 @@ pub fn run_helper(
     });
     if frequency > 0.0 {
         std::thread::sleep(Duration::from_millis(silence_ms));
-        crate::win::tone::play(frequency, lifetime).map_err(|e| e.to_string())?;
+        crate::win::tone::play(frequency, lifetime, volume).map_err(|e| e.to_string())?;
     } else {
         std::thread::sleep(lifetime);
     }

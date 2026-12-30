@@ -13,6 +13,7 @@
     "build": "npm run build -w @backseat/web",
     "dev": "node scripts/dev.mjs",
     "e2e": "node --test apps/web/e2e/watch.test.ts",
+    "e2e:app": "node --test apps/desktop/e2e/transmit.test.ts",
     "app": "npm run tauri -w @backseat/desktop -- dev"
   },
   "devDependencies": {

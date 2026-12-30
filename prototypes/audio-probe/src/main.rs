@@ -44,6 +44,8 @@ enum Command {
     Tom {
         #[arg(long)]
         hz: f64,
+        #[arg(long, default_value_t = win::tone::AMPLITUDE)]
+        volume: f32,
         #[arg(long, default_value_t = 0)]
         espera_ms: u64,
         #[arg(long, default_value_t = 0)]
@@ -90,11 +92,12 @@ fn main() -> ExitCode {
             },
             Command::Tom {
                 hz,
+                volume,
                 espera_ms,
                 silencio_ms,
                 vida_ms,
                 proximo,
-            } => selftest::run_helper(hz, [espera_ms, silencio_ms, vida_ms], &proximo),
+            } => selftest::run_helper(hz, volume, [espera_ms, silencio_ms, vida_ms], &proximo),
         });
     match result {
         Ok(()) => ExitCode::SUCCESS,
