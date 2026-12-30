@@ -73,5 +73,4 @@ export const en = {
   error_session_replaced: "You entered this room in another tab.",
   error_internal: "The server had a problem. Try again in a moment.",
   error_unreachable: "Could not reach the server. Check your connection.",
-  error_tampered: "The keys received are not authentic, so the connection was closed.",
 };

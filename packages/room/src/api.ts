@@ -1,6 +1,6 @@
 import type { ErrorBody, ErrorCode, JoinRoom, Joined, LeaveRoom } from "@backseat/api-types";
 
-export type RoomError = ErrorCode | "unreachable" | "tampered" | "unsupported";
+export type RoomError = ErrorCode | "unreachable" | "unsupported";
 
 export class ApiError extends Error {
   readonly code: RoomError;

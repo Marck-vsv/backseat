@@ -235,12 +235,19 @@ test("ends when another tab takes the place", async () => {
   assert.equal(FakeSocket.all.length, 1);
 });
 
-test("ends when an envelope was tampered with", async () => {
+test("ignores an invalid envelope, and still takes the next one", async () => {
+  const open = mock.method(Receiver.prototype, "open");
   const session = await start();
   const envelope = bytes(vector.envelope);
   envelope.set([1], envelope.length - 1);
   FakeSocket.last.receive(welcome([{ ...ENVELOPE, envelope: toBase64(envelope) }]));
-  await until(() => session.getState().status === "ended");
-  assert.equal(session.getState().error, "tampered");
+  await assert.rejects(open.mock.calls[0]?.result ?? Promise.resolve());
+  await until(() => session.getState().status === "connected");
+  assert.equal(session.getState().keys.size, 0);
   assert.deepEqual(FakeMedia.all[0]?.keys, []);
+
+  FakeSocket.last.receive({ type: "envelope", ...ENVELOPE });
+  await until(() => session.getState().keys.has(vector.sender));
+  assert.deepEqual(FakeMedia.all[0]?.keys, [KEY]);
+  session.leave();
 });

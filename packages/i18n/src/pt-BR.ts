@@ -74,5 +74,4 @@ export const ptBR: Messages = {
   error_session_replaced: "Você entrou nesta sala em outra aba.",
   error_internal: "O servidor teve um problema. Tente de novo daqui a pouco.",
   error_unreachable: "Não foi possível falar com o servidor. Confira sua conexão.",
-  error_tampered: "As chaves recebidas não são autênticas, e a conexão foi encerrada.",
 };

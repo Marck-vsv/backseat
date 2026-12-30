@@ -45,6 +45,7 @@ Um **servidor adulterado** pode trocar chaves públicas e ler a mídia sem ningu
 - **Troca da chave de envio.** Uma pessoa pode usar várias na mesma sala, uma por transmissão. O servidor guarda só o último envelope de cada remetente para cada destinatário.
 - **Geração.** Começa em 1 em cada chave de envio e sobe quando alguém sai. Quem recebe recusa geração menor ou igual à última aceita **daquela chave de envio**.
 - **Consequência.** Um envelope de uma transmissão antiga que nunca foi entregue ainda seria aceito depois. Só um servidor adulterado conseguiria fazer isso.
+- **Envelope inválido.** É ignorado, e a sala segue. Quem o enviou aparece como "esperando a chave" até mandar um válido. Encerrar a conexão deixaria qualquer pessoa da sala derrubar as outras, e não protegeria contra um servidor adulterado, que troca chaves sem gerar erro.
 - **Saída.** Quem transmite cria outra chave de mídia e a envia só a quem ficou. Quem saiu não abre o que vem depois.
 - **Sem criptografia, sem mídia.** Faixas abertas nunca são tocadas nem publicadas.
 
@@ -54,4 +55,3 @@ Um **servidor adulterado** pode trocar chaves públicas e ler a mídia sem ningu
 - O servidor sabe quem está em qual sala, e quando.
 - O nome é escolhido por quem entra. Qualquer pessoa com o link pode usar o nome de outra.
 - Um aparelho invadido não está protegido.
-- Um envelope recusado encerra a conexão de quem recebeu. Uma pessoa mal-intencionada na sala pode usar isso para derrubar as outras.

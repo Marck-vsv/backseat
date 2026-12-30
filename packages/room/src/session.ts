@@ -6,7 +6,7 @@ import type {
   ReceivedEnvelope,
   ServerMessage,
 } from "@backseat/api-types";
-import { type Device, EnvelopeError, type OpenedEnvelope, Receiver } from "@backseat/e2ee";
+import { type Device, type OpenedEnvelope, Receiver } from "@backseat/e2ee";
 
 import { ApiError, fromBase64, joinRoom, leaveRoom, type RoomError } from "./api.ts";
 import type { MediaConnection, MediaEvents, Stream } from "./media.ts";
@@ -254,9 +254,9 @@ export class RoomSession {
     let opened: OpenedEnvelope;
     try {
       opened = await receiver.open(from, fromBase64(sender_key), fromBase64(envelope));
-    } catch (error) {
-      const repeated = error instanceof EnvelopeError && error.code === "envelope_stale";
-      if (!repeated && receiver === this.#receiver) this.#end("tampered");
+    } catch {
+      // Repeated after a reconnection, or invalid. Leaving because of an invalid one would let
+      // anyone in the room throw the others out.
       return;
     }
     // The person can leave while the envelope is being opened.
