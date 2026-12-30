@@ -6,6 +6,7 @@ mod gpu;
 mod h264;
 mod job;
 mod publish;
+mod room;
 mod server;
 mod source;
 mod transmit;
@@ -73,6 +74,25 @@ enum Command_ {
         #[arg(long, default_value_os_t = server::default_path())]
         servidor: PathBuf,
     },
+    /// Cria uma sala de verdade na API e transmite para ela, com um som de teste
+    Sala {
+        #[arg(long, default_value = "http://127.0.0.1:8080")]
+        api: String,
+        /// Endereço da página, usado só para mostrar o link
+        #[arg(long, default_value = "http://127.0.0.1:5173")]
+        web: String,
+        #[arg(long, default_value = "Teste")]
+        nome: String,
+        #[arg(long, default_value_t = 3600)]
+        segundos: u64,
+        #[arg(long, default_value_t = 1)]
+        monitor: usize,
+        #[arg(long)]
+        placa: Option<String>,
+        /// Transmite uma imagem de teste em vez da tela
+        #[arg(long)]
+        padrao: bool,
+    },
     /// Confere vídeo, cores e criptografia em cada placa, com uma imagem de teste
     Autoteste {
         /// Testa só a placa com este nome, como `intel`
@@ -133,6 +153,31 @@ fn main() -> ExitCode {
                 duration,
             )
         }
+        Command_::Sala {
+            api,
+            web,
+            nome,
+            segundos,
+            monitor,
+            placa,
+            padrao,
+        } => {
+            let (monitor, adapter) = choose(monitor, placa)?;
+            let input = if padrao {
+                Input::Pattern
+            } else {
+                Input::Screen(&monitor)
+            };
+            room::run(
+                &api,
+                &web,
+                &nome,
+                &adapter,
+                input,
+                Quality::FullHd60.settings(),
+                Duration::from_secs(segundos),
+            )
+        }
         Command_::Autoteste {
             placa,
             segundos,
@@ -187,6 +232,23 @@ fn list() -> Result<()> {
     Ok(())
 }
 
+fn choose(monitor: usize, adapter: Option<String>) -> Result<(gpu::Monitor, Adapter)> {
+    let mut monitors = gpu::monitors().map_err(|e| e.to_string())?;
+    if !(1..=monitors.len()).contains(&monitor) {
+        return Err("esse monitor não existe, veja os números em `listar`".into());
+    }
+    let monitor = monitors.swap_remove(monitor - 1);
+    let wanted = adapter.unwrap_or_default().to_lowercase();
+    let mut adapters = encoding_adapters()?;
+    adapters.retain(|adapter| adapter.name.to_lowercase().contains(&wanted));
+    let own = |adapter: &Adapter| Some(adapter.luid) == monitor.adapter;
+    let at = adapters.iter().position(own).unwrap_or(0);
+    if adapters.is_empty() {
+        return Err("nenhuma placa com esse nome codifica H.264".into());
+    }
+    Ok((monitor, adapters.swap_remove(at)))
+}
+
 fn transmit_screen(
     session: &Session,
     monitor: usize,
@@ -195,19 +257,7 @@ fn transmit_screen(
     open_browser: bool,
     duration: Duration,
 ) -> Result<()> {
-    let monitors = gpu::monitors().map_err(|e| e.to_string())?;
-    let monitor = monitor
-        .checked_sub(1)
-        .and_then(|index| monitors.get(index))
-        .ok_or("esse monitor não existe, veja os números em `listar`")?;
-    let wanted = adapter.unwrap_or_default().to_lowercase();
-    let mut adapters = encoding_adapters()?;
-    adapters.retain(|adapter| adapter.name.to_lowercase().contains(&wanted));
-    let adapter = adapters
-        .iter()
-        .find(|adapter| Some(adapter.luid) == monitor.adapter)
-        .or(adapters.first())
-        .ok_or("nenhuma placa com esse nome codifica H.264")?;
+    let (monitor, adapter) = choose(monitor, adapter)?;
 
     println!("VOCÊ ESTÁ TRANSMITINDO {} só para este PC.", monitor.name);
     println!("Assista em {}", Role::Viewer.url());
@@ -216,8 +266,8 @@ fn transmit_screen(
     }
     let report = transmit::run(
         session,
-        adapter,
-        Input::Screen(monitor),
+        &adapter,
+        Input::Screen(&monitor),
         quality.settings(),
         duration,
         |line| println!("  {line}"),

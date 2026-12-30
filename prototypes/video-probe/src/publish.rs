@@ -9,7 +9,6 @@ use livekit::webrtc::video_source::native::NativeVideoSource;
 use livekit::webrtc::video_source::{RtcVideoSource, VideoResolution};
 
 use crate::encoder::{Encoded, Settings};
-use crate::server;
 
 pub const IDENTITY: &str = "transmissor";
 
@@ -21,29 +20,38 @@ pub fn random_key() -> MediaKey {
     key
 }
 
+pub struct Access<'a> {
+    pub url: &'a str,
+    pub token: &'a str,
+    pub identity: &'a str,
+    pub key: &'a MediaKey,
+    pub key_index: i32,
+}
+
 pub struct Publisher {
-    room: Room,
+    pub room: Room,
+    pub keys: KeyProvider,
     pub source: NativeVideoSource,
 }
 
 impl Publisher {
-    pub async fn connect(settings: &Settings, key: &MediaKey) -> Result<Self, String> {
+    pub async fn connect(settings: &Settings, access: &Access<'_>) -> Result<Self, String> {
         let keys = KeyProvider::new(KeyProviderOptions {
             // A chave já é aleatória. O PBKDF2 existe para senhas digitadas.
             key_derivation_algorithm: KeyDerivationAlgorithm::HKDF,
             ..Default::default()
         });
-        if !keys.set_key(&IDENTITY.to_string().into(), 0, key.to_vec()) {
+        let identity = access.identity.to_string().into();
+        if !keys.set_key(&identity, access.key_index, access.key.to_vec()) {
             return Err("o LiveKit recusou a chave de mídia".into());
         }
         let mut options = RoomOptions::default();
         options.auto_subscribe = false;
         options.encryption = Some(E2eeOptions {
             encryption_type: EncryptionType::Gcm,
-            key_provider: keys,
+            key_provider: keys.clone(),
         });
-        let token = server::token(IDENTITY, true)?;
-        let (room, _events) = Room::connect(server::URL, &token, options)
+        let (room, _events) = Room::connect(access.url, access.token, options)
             .await
             .map_err(|e| format!("ao entrar na sala: {e}"))?;
 
@@ -70,11 +78,19 @@ impl Publisher {
         if publication.encryption_type() != EncryptionType::Gcm {
             return Err("o vídeo foi publicado sem criptografia".into());
         }
-        Ok(Self { room, source })
+        use_key(&room, access.key_index);
+        Ok(Self { room, keys, source })
     }
 
     pub async fn close(self) {
         let _ = self.room.close().await;
+    }
+}
+
+/// Chooses which key encrypts from now on.
+pub fn use_key(room: &Room, key_index: i32) {
+    for cryptor in room.e2ee_manager().frame_cryptors().values() {
+        cryptor.set_key_index(key_index);
     }
 }
 

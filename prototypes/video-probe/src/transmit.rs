@@ -12,14 +12,14 @@ use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 use crate::encoder::{Encoder, Settings};
 use crate::gpu::{Adapter, Converter, Gpu, Monitor};
 use crate::job::Job;
-use crate::publish::{self, MediaKey, Publisher};
+use crate::publish::{self, Access, MediaKey, Publisher};
 use crate::source::{ScreenCapture, Source, TestPattern};
 use crate::viewer::{self, Role, Stats};
 
 const VIEWER_TIMEOUT: Duration = Duration::from_secs(30);
 const PROGRESS_INTERVAL: Duration = Duration::from_secs(5);
 /// O WebRTC pede menos que isto só com a rede quase parada.
-const MIN_BITRATE: u32 = 300_000;
+pub const MIN_BITRATE: u32 = 300_000;
 
 /// Servidor e página, abertos uma vez para todas as transmissões.
 pub struct Session {
@@ -207,9 +207,17 @@ pub fn run(
     };
     let mut converter = Converter::new(&gpu, source_size, settings.size).map_err(failed)?;
 
+    let token = crate::server::token(publish::IDENTITY, true)?;
+    let access = Access {
+        url: crate::server::URL,
+        token: &token,
+        identity: publish::IDENTITY,
+        key: &session.key,
+        key_index: 0,
+    };
     let publisher = session
         .runtime
-        .block_on(Publisher::connect(&settings, &session.key))?;
+        .block_on(Publisher::connect(&settings, &access))?;
     let settings = Arc::new(settings);
     let counters = Arc::new(Counters::default());
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
