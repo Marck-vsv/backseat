@@ -92,6 +92,10 @@ export class RoomSession {
     return this.#state.status === "ended";
   }
 
+  #isHere(personId: string): boolean {
+    return this.#state.people.some(({ id }) => id === personId);
+  }
+
   #set(change: Partial<RoomState>): void {
     if (this.#ended()) return;
     this.#state = { ...this.#state, ...change };
@@ -177,6 +181,9 @@ export class RoomSession {
     switch (message.type) {
       case "welcome": {
         this.#set({ people: message.people });
+        // Whoever left while the connection was down is only missing from the list.
+        for (const id of this.#opened.keys()) if (!this.#isHere(id)) this.#opened.delete(id);
+        this.#keysChanged();
         this.#media ??= this.#newMedia();
         for (const envelope of message.envelopes) void this.#open(envelope);
         void this.#connectMedia(this.#media, message.media);
@@ -252,7 +259,8 @@ export class RoomSession {
       if (!repeated && receiver === this.#receiver) this.#end("tampered");
       return;
     }
-    if (receiver !== this.#receiver) return;
+    // The person can leave while the envelope is being opened.
+    if (receiver !== this.#receiver || !this.#isHere(from)) return;
     this.#opened.set(from, opened);
     await this.#media?.setKey(from, opened.generation, opened.mediaKey);
     this.#keysChanged();

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, mock, test } from "node:test";
 
 import type { ServerMessage } from "@backseat/api-types";
-import { Device } from "@backseat/e2ee";
+import { Device, Receiver } from "@backseat/e2ee";
 
 import { toBase64 } from "./api.ts";
 import type { MediaConnection, MediaEvents } from "./media.ts";
@@ -153,6 +153,31 @@ test("opens the envelopes and hands the keys to the media", async () => {
   assert.equal(url, "http://api.test/rooms/leave");
   assert.equal(options?.body, JSON.stringify({ session_token: "token" }));
   assert.ok(FakeMedia.all[0]?.closed);
+});
+
+test("forgets the key of someone who leaves while it is being opened", async () => {
+  const open = mock.method(Receiver.prototype, "open");
+  const session = await start();
+  FakeSocket.last.receive(welcome());
+  FakeSocket.last.receive({ type: "person_left", person_id: vector.sender });
+  await open.mock.calls[0]?.result;
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.equal(session.getState().keys.size, 0);
+  assert.deepEqual(FakeMedia.all[0]?.keys, []);
+  session.leave();
+});
+
+test("forgets the key of someone who leaves while the connection is down", async () => {
+  const session = await start();
+  FakeSocket.last.receive(welcome());
+  await until(() => session.getState().keys.size === 1);
+  FakeMedia.all[0]?.events.onDisconnect();
+  await until(() => FakeSocket.all.length === 2);
+  FakeSocket.last.receive({ type: "welcome", people: [], envelopes: [], media });
+  await until(() => session.getState().status === "connected");
+  assert.equal(session.getState().keys.size, 0);
+  assert.deepEqual(FakeMedia.all[1]?.keys, []);
+  session.leave();
 });
 
 test("keeps the media up when only the API connection drops", async () => {
