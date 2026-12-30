@@ -1,0 +1,439 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Backseat API",
+    "description": "",
+    "license": {
+      "name": ""
+    },
+    "version": "0.0.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "responses": {
+          "200": {}
+        }
+      }
+    },
+    "/rooms": {
+      "post": {
+        "summary": "Creates a room and joins it.",
+        "operationId": "create_room",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRoom"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Joined"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rooms/join": {
+      "post": {
+        "summary": "Joins a room. The code goes in the body to stay out of access logs.",
+        "operationId": "join_room",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinRoom"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Joined"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/session": {
+      "get": {
+        "summary": "Presence and envelopes. Send `ClientMessage`, receive `ServerMessage`, both as JSON text.",
+        "operationId": "connect",
+        "responses": {
+          "101": {}
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ClientMessage": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Must be the first message.",
+            "required": [
+              "session_token",
+              "type"
+            ],
+            "properties": {
+              "session_token": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "hello"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "to",
+              "sender_key",
+              "envelope",
+              "type"
+            ],
+            "properties": {
+              "envelope": {
+                "type": "string"
+              },
+              "sender_key": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "envelope"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Leaves right away. A dropped connection only counts as leaving after a while.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "leave"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "CreateRoom": {
+        "type": "object",
+        "required": [
+          "name",
+          "public_key"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "public_key": {
+            "type": "string",
+            "description": "Key that opens envelopes for this person: uncompressed P-256 point, in base64."
+          }
+        }
+      },
+      "ErrorBody": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          }
+        }
+      },
+      "ErrorCode": {
+        "type": "string",
+        "description": "Codes that the interface translates.",
+        "enum": [
+          "request_invalid",
+          "name_invalid",
+          "public_key_invalid",
+          "room_not_found",
+          "room_full",
+          "too_many_attempts",
+          "session_invalid",
+          "session_replaced",
+          "internal"
+        ]
+      },
+      "JoinRoom": {
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "public_key"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Room code. Case, hyphen and spaces do not matter.",
+            "example": "K7M2-QP9X"
+          },
+          "name": {
+            "type": "string"
+          },
+          "public_key": {
+            "type": "string",
+            "description": "Key that opens envelopes for this person: uncompressed P-256 point, in base64."
+          }
+        }
+      },
+      "Joined": {
+        "type": "object",
+        "required": [
+          "room_id",
+          "person_id",
+          "code",
+          "session_token"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "room_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Goes into the envelope context. Codes can be reused, this never is."
+          },
+          "session_token": {
+            "type": "string",
+            "description": "Secret that authenticates the WebSocket."
+          }
+        }
+      },
+      "Media": {
+        "type": "object",
+        "description": "LiveKit access. The tokens are short-lived: use the ones from the latest `welcome`.",
+        "required": [
+          "url",
+          "watch_token",
+          "publish_token"
+        ],
+        "properties": {
+          "publish_token": {
+            "type": "string",
+            "description": "Can only publish. Its LiveKit identity is the `person_id`."
+          },
+          "url": {
+            "type": "string"
+          },
+          "watch_token": {
+            "type": "string",
+            "description": "Can only subscribe. Its LiveKit identity is `<person_id>:watch`."
+          }
+        }
+      },
+      "Person": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "public_key"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "public_key": {
+            "type": "string"
+          }
+        }
+      },
+      "ReceivedEnvelope": {
+        "type": "object",
+        "required": [
+          "from",
+          "sender_key",
+          "envelope"
+        ],
+        "properties": {
+          "envelope": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sender_key": {
+            "type": "string"
+          }
+        }
+      },
+      "ServerMessage": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Current state, sent on every connection. Envelopes may repeat after a reconnection:\nignore the ones refused as `envelope_stale`.",
+            "required": [
+              "people",
+              "envelopes",
+              "media",
+              "type"
+            ],
+            "properties": {
+              "envelopes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReceivedEnvelope"
+                }
+              },
+              "media": {
+                "$ref": "#/components/schemas/Media"
+              },
+              "people": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "welcome"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "person",
+              "type"
+            ],
+            "properties": {
+              "person": {
+                "$ref": "#/components/schemas/Person"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "person_joined"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Whoever is transmitting must rotate the media key.",
+            "required": [
+              "person_id",
+              "type"
+            ],
+            "properties": {
+              "person_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "person_left"
+                ]
+              }
+            }
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceivedEnvelope"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "envelope"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "description": "The server closes the connection after it.",
+            "required": [
+              "code",
+              "type"
+            ],
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/ErrorCode"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "error"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

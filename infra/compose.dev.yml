@@ -1,0 +1,15 @@
+name: backseat-dev
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: backseat
+      POSTGRES_PASSWORD: backseat
+    ports: ["127.0.0.1:5433:5432"]
+    # Test data only: nothing survives a restart, and commits skip the disk.
+    tmpfs: /var/lib/postgresql
+    command: ["-c", "fsync=off"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "backseat"]
+      interval: 1s
+      retries: 30

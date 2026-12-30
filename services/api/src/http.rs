@@ -1,0 +1,158 @@
+use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
+use std::time::Instant;
+
+use axum::Json;
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{ConnectInfo, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use backseat_api_types::{CreateRoom, ErrorBody, ErrorCode, JoinRoom, Joined};
+use uuid::Uuid;
+
+use crate::{App, code, db, is_public_key};
+
+const MAX_NAME_LENGTH: usize = 32;
+
+pub struct Failure(ErrorCode);
+
+impl From<ErrorCode> for Failure {
+    fn from(code: ErrorCode) -> Self {
+        Self(code)
+    }
+}
+
+impl From<JsonRejection> for Failure {
+    fn from(_: JsonRejection) -> Self {
+        Self(ErrorCode::RequestInvalid)
+    }
+}
+
+impl IntoResponse for Failure {
+    fn into_response(self) -> Response {
+        let status = match self.0 {
+            ErrorCode::RoomNotFound => StatusCode::NOT_FOUND,
+            ErrorCode::RoomFull | ErrorCode::SessionReplaced => StatusCode::CONFLICT,
+            ErrorCode::TooManyAttempts => StatusCode::TOO_MANY_REQUESTS,
+            ErrorCode::SessionInvalid => StatusCode::UNAUTHORIZED,
+            ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
+            ErrorCode::RequestInvalid | ErrorCode::NameInvalid | ErrorCode::PublicKeyInvalid => {
+                StatusCode::BAD_REQUEST
+            }
+        };
+        (status, Json(ErrorBody { code: self.0 })).into_response()
+    }
+}
+
+#[utoipa::path(get, path = "/health", responses((status = OK)))]
+pub async fn health(State(app): State<Arc<App>>) -> StatusCode {
+    match sqlx::query("SELECT 1").execute(&app.pool).await {
+        Ok(_) => StatusCode::OK,
+        Err(_) => StatusCode::SERVICE_UNAVAILABLE,
+    }
+}
+
+/// Creates a room and joins it.
+#[utoipa::path(
+    post,
+    path = "/rooms",
+    request_body = CreateRoom,
+    responses((status = OK, body = Joined), (status = "4XX", body = ErrorBody))
+)]
+pub async fn create_room(
+    State(app): State<Arc<App>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: Result<Json<CreateRoom>, JsonRejection>,
+) -> Result<Json<Joined>, Failure> {
+    let Json(CreateRoom { name, public_key }) = body?;
+    let name = check(&name, &public_key)?;
+    let address = client_address(&app, peer, &headers);
+    {
+        let (now, mut state) = (Instant::now(), app.state());
+        if state.new_rooms.is_blocked(address, now) {
+            return Err(ErrorCode::TooManyAttempts.into());
+        }
+        state.new_rooms.hit(address, now);
+    }
+    let id = Uuid::new_v4();
+    let code = loop {
+        let code = code::generate();
+        match db::create_room(&app.pool, id, &code).await {
+            Ok(true) => break code,
+            Ok(false) => {}
+            Err(error) => {
+                tracing::error!(%error, "could not create a room");
+                return Err(ErrorCode::Internal.into());
+            }
+        }
+    };
+    let now = Instant::now();
+    let rooms = &mut app.state().rooms;
+    rooms.open(id, code.clone(), now);
+    Ok(Json(rooms.join(&code, name, public_key, now)?))
+}
+
+/// Joins a room. The code goes in the body to stay out of access logs.
+#[utoipa::path(
+    post,
+    path = "/rooms/join",
+    request_body = JoinRoom,
+    responses((status = OK, body = Joined), (status = "4XX", body = ErrorBody))
+)]
+pub async fn join_room(
+    State(app): State<Arc<App>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: Result<Json<JoinRoom>, JsonRejection>,
+) -> Result<Json<Joined>, Failure> {
+    let Json(JoinRoom {
+        code,
+        name,
+        public_key,
+    }) = body?;
+    let name = check(&name, &public_key)?;
+    let address = client_address(&app, peer, &headers);
+    let (now, mut state) = (Instant::now(), app.state());
+    if state.wrong_codes.is_blocked(address, now) {
+        return Err(ErrorCode::TooManyAttempts.into());
+    }
+    let joined = code::normalize(&code)
+        .ok_or(ErrorCode::RoomNotFound)
+        .and_then(|code| state.rooms.join(&code, name, public_key, now));
+    if matches!(joined, Err(ErrorCode::RoomNotFound)) {
+        state.wrong_codes.hit(address, now);
+    }
+    Ok(Json(joined?))
+}
+
+fn check(name: &str, public_key: &str) -> Result<String, ErrorCode> {
+    let name = name.trim();
+    let length = name.chars().count();
+    if !(1..=MAX_NAME_LENGTH).contains(&length) || name.contains(char::is_control) {
+        return Err(ErrorCode::NameInvalid);
+    }
+    if !is_public_key(public_key) {
+        return Err(ErrorCode::PublicKeyInvalid);
+    }
+    Ok(name.into())
+}
+
+fn client_address(app: &App, peer: SocketAddr, headers: &HeaderMap) -> IpAddr {
+    let forwarded = || {
+        let header = headers.get_all("x-forwarded-for").iter().next_back()?;
+        header
+            .to_str()
+            .ok()?
+            .rsplit(',')
+            .next()?
+            .trim()
+            .parse()
+            .ok()
+    };
+    app.config
+        .behind_proxy
+        .then(forwarded)
+        .flatten()
+        .unwrap_or(peer.ip())
+}

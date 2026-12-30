@@ -1,5 +1,5 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
-# Cada protótipo tem o próprio Cargo.lock.
+members = ["crates/*", "services/*"]
+# Each prototype keeps its own Cargo.lock.
 exclude = ["prototypes"]

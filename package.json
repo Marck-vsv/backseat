@@ -1,10 +1,13 @@
 {
   "private": true,
   "type": "module",
-  "workspaces": ["packages/*"],
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
-    "check": "tsc --noEmit -p packages/e2ee",
-    "test": "node --test \"packages/*/src/**/*.test.ts\""
+    "check": "tsc -p packages/e2ee && tsc -p packages/api-types",
+    "test": "node --test \"packages/*/src/**/*.test.ts\"",
+    "generate:api": "cargo run -q -p backseat-api -- openapi > packages/api-types/openapi.json && npm run generate -w @backseat/api-types"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

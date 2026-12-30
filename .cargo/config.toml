@@ -1,4 +1,8 @@
-# Uma pasta de saída só, na raiz: os cabeçalhos da libwebrtc passam do limite de
-# 260 caracteres do compilador C++ se ela ficar dentro de cada protótipo.
+# A single output directory at the root: inside each prototype, the libwebrtc headers go
+# over the 260 character path limit of the C++ compiler.
 [build]
 target-dir = "target"
+
+# The test database in infra/compose.dev.yml. A value already set wins.
+[env]
+DATABASE_URL = "postgres://backseat:backseat@127.0.0.1:5433/backseat"
