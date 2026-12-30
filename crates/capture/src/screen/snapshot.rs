@@ -1,6 +1,9 @@
 //! A small still picture of a monitor, to choose what to transmit.
 
 use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::UI::WindowsAndMessaging::{
+    CURSOR_SHOWING, CURSORINFO, DI_NORMAL, DrawIconEx, GetCursorInfo, GetIconInfo, ICONINFO,
+};
 use windows::core::{Error, HSTRING, Result, w};
 
 use super::gpu::{Monitor, Size};
@@ -31,6 +34,7 @@ pub fn take(monitor: &Monitor, size: Size) -> Result<Vec<u8>> {
             monitor.size.height as i32,
             SRCCOPY,
         );
+        let _ = draw_cursor(memory, monitor, size);
         // The bitmap cannot be selected while its pixels are read.
         SelectObject(memory, previous);
         let mut format = BITMAPINFO {
@@ -66,6 +70,51 @@ pub fn take(monitor: &Monitor, size: Size) -> Result<Vec<u8>> {
         pixel[3] = 255;
     }
     Ok(pixels)
+}
+
+/// GDI leaves the mouse out, and friends do see it.
+unsafe fn draw_cursor(target: HDC, monitor: &Monitor, size: Size) -> Result<()> {
+    let mut cursor = CURSORINFO {
+        cbSize: size_of::<CURSORINFO>() as u32,
+        ..Default::default()
+    };
+    let mut icon = ICONINFO::default();
+    let mut shape = BITMAP::default();
+    unsafe {
+        GetCursorInfo(&mut cursor)?;
+        if cursor.flags != CURSOR_SHOWING {
+            return Ok(());
+        }
+        GetIconInfo(cursor.hCursor.into(), &mut icon)?;
+        GetObjectW(
+            icon.hbmMask.into(),
+            size_of::<BITMAP>() as i32,
+            Some((&raw mut shape).cast()),
+        );
+        // Without colors, the mask has two pictures, one above the other.
+        let height = if icon.hbmColor.is_invalid() {
+            shape.bmHeight / 2
+        } else {
+            shape.bmHeight
+        };
+        let _ = DeleteObject(icon.hbmMask.into());
+        let _ = DeleteObject(icon.hbmColor.into());
+        let scale = size.width as f32 / monitor.size.width as f32;
+        let scaled = |pixels: i32| (pixels as f32 * scale).round() as i32;
+        let left = cursor.ptScreenPos.x - icon.xHotspot as i32 - monitor.position.0;
+        let top = cursor.ptScreenPos.y - icon.yHotspot as i32 - monitor.position.1;
+        DrawIconEx(
+            target,
+            scaled(left),
+            scaled(top),
+            cursor.hCursor.into(),
+            scaled(shape.bmWidth).max(1),
+            scaled(height).max(1),
+            0,
+            None,
+            DI_NORMAL,
+        )
+    }
 }
 
 #[cfg(test)]

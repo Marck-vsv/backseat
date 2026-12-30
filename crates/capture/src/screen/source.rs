@@ -58,6 +58,7 @@ impl ScreenCapture {
             }
         }))?;
         let session = pool.CreateCaptureSession(&item)?;
+        session.SetIsCursorCaptureEnabled(true)?;
         // On a 240 Hz monitor, copying every update would only take GPU from the game. Not
         // every Windows 11 has this setting, and the capture works without it.
         let interval = TimeSpan {
