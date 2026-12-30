@@ -1,5 +1,5 @@
 //! Screen and sound of this PC, without Discord and without echo. Windows only.
-//! What was measured to get here is in `docs/captura.md`.
+//! What was measured to get here is in the README.
 #![cfg(windows)]
 
 pub mod screen;

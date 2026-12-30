@@ -5,7 +5,7 @@
 //! HKDF-SHA-256, with the public keys of the sender and the recipient as `salt`, and the
 //! context as both `info` and AAD.
 //!
-//! `docs/criptografia.md` specifies the protocol. `packages/e2ee` is the web counterpart. `shared/testdata/envelopes.json` checks both.
+//! The README specifies the protocol. `packages/e2ee` is the web counterpart. `shared/testdata/envelopes.json` checks both.
 
 use std::collections::HashMap;
 use std::fmt;

@@ -4,24 +4,272 @@ Transmita a tela e o som para um grupo de amigos, cifrados de ponta a ponta. A v
 
 > Em construção. A página para assistir e o servidor de salas funcionam em desenvolvimento. O app para Windows ainda não existe, e nada foi publicado.
 
+- [Rodar no seu PC](#rodar-no-seu-pc)
+- [Arquitetura](#arquitetura): as partes e como elas conversam
+- [Criptografia](#criptografia): as chaves, os envelopes e o que o servidor consegue ver
+- [Servidor](#servidor): o que um reinício perde, custo e métricas
+- [Captura no Windows](#captura-no-windows): o que foi medido em tela e som
+- [Desenvolvimento](#desenvolvimento): testar, mudar a API e convenções
+- [Rotas e mensagens da API](packages/api-types/openapi.json), geradas do código
+
 ## Rodar no seu PC
 
-Precisa de Windows 11, Rust, Node 26, Docker e do LiveKit. A preparação, feita uma vez, está em [desenvolvimento](docs/desenvolvimento.md).
+Precisa de Windows 11, Rust estável, Node 26 e um Docker.
+
+Uma vez:
+
+1. `npm ci --ignore-scripts`
+2. Baixe o `livekit-server` 1.14.1 para Windows nos [lançamentos oficiais](https://github.com/livekit/livekit/releases/tag/v1.14.1) e coloque o executável em `prototypes/video-probe/.tools/livekit-server/`.
+
+Sempre:
 
 ```sh
+docker compose -f infra/compose.dev.yml up -d --wait
 npm run dev
 ```
 
-## Documentação
+A página abre em `http://127.0.0.1:5173`. O banco é só de teste e perde tudo ao parar.
 
-| Quero | Leia |
+Para ter o que assistir enquanto o app não existe, use o transmissor de teste:
+
+```sh
+cd prototypes/video-probe
+cargo run --release -- sala --padrao
+```
+
+Ele cria uma sala, mostra o link e transmite uma imagem com um bipe. Sem `--padrao`, transmite a sua tela.
+
+`PORT_OFFSET=100` muda todas as portas, para rodar um segundo conjunto ao lado do primeiro.
+
+## Arquitetura
+
+Quem transmite envia uma única cópia cifrada ao LiveKit, que a redistribui sem conseguir abrir. A API cuida de quem está na sala e repassa as chaves, também cifradas.
+
+```mermaid
+flowchart LR
+  T[Quem transmite] -- vídeo e som cifrados --> L[LiveKit]
+  L -- só o que a pessoa escolheu --> A[Quem assiste]
+  T -- envelopes --> S[API]
+  S -- envelopes --> A
+  S --- B[(PostgreSQL)]
+```
+
+### Da entrada à imagem
+
+```mermaid
+sequenceDiagram
+  participant T as Quem transmite
+  participant S as API
+  participant A as Quem assiste
+  participant L as LiveKit
+  T->>S: POST /rooms, com a chave pública
+  S-->>T: código da sala e sessão
+  T->>S: WebSocket /session
+  T->>L: publica a mídia cifrada
+  A->>S: POST /rooms/join, com código e chave pública
+  A->>S: WebSocket /session
+  S-->>A: pessoas, envelopes e tokens do LiveKit
+  S-->>T: person_joined
+  T->>S: envelope só para essa pessoa
+  S-->>A: envelope
+  A->>L: assina a faixa escolhida
+  L-->>A: mídia cifrada, aberta no aparelho
+```
+
+Quando alguém sai, quem transmite cria outra chave de mídia e a envia só a quem ficou. Os detalhes estão em [criptografia](#criptografia).
+
+### Partes
+
+| Pasta | O que faz | Estado |
+| --- | --- | --- |
+| `apps/web` | Página para entrar pelo link e assistir | Funciona |
+| `packages/ui` | Telas em React, que o app também vai usar | Funciona |
+| `packages/room` | Entrada, reconexão, chaves e LiveKit, sem interface | Funciona |
+| `packages/e2ee` | Abre envelopes no navegador | Funciona |
+| `packages/i18n` | Textos em pt-BR e inglês | Funciona |
+| `packages/api-types` | Tipos gerados do OpenAPI | Gerado, não editar |
+| `services/api` | Salas, presença, envelopes e tokens | Funciona |
+| `crates/capture` | Captura o som por programa e a tela, e codifica na GPU | Funciona |
+| `crates/e2ee` | Fecha e abre envelopes no Rust | Funciona |
+| `crates/api-types` | Contrato da API, fonte dos tipos | Funciona |
+| `shared/testdata` | Vetores que conferem Rust e web | |
+| `prototypes` | Medem `crates/capture` com tons e imagens de teste, fora do workspace | Ferramentas de teste |
+
+Ainda não existem: o app para Windows, o deploy e o painel.
+
+### Regras que atravessam o código
+
+- **O contrato nasce no Rust.** `crates/api-types` gera o OpenAPI, que gera os tipos da web. Ninguém escreve esses tipos à mão.
+- **Erro é código, não texto.** A API devolve `room_full`, e a interface traduz.
+- **Só o que a pessoa assiste gasta banda.** A primeira transmissão abre sozinha, e as outras esperam a escolha. Parar de assistir encerra o recebimento.
+- **Uma pessoa, duas conexões no LiveKit.** Quem publica usa a identidade `<person_id>`, e quem assiste, `<person_id>:watch`. Cada token só permite a sua parte.
+- **O nome da faixa descreve a tela.** `screen:1:60` aparece como "Tela 1" a 60 fps. O servidor vê esse nome, então ele nunca leva título de janela.
+- **O link contém o código da sala.** Endereços de página não podem ir para logs.
+
+## Criptografia
+
+Esta seção é a especificação do protocolo. O código está em `crates/e2ee` (Rust) e `packages/e2ee` (web), e `shared/testdata/envelopes.json` confere os dois.
+
+### As três chaves
+
+| Chave | O que é | Quem cria | Quanto dura | O servidor vê |
+| --- | --- | --- | --- | --- |
+| **Chave do dispositivo** (`Device`, campo `public_key`) | Par P-256 que **recebe** envelopes | Cada pessoa, antes de entrar na sala | Uma entrada na sala | Só a parte pública |
+| **Chave de envio** (`Sender`, campo `sender_key`) | Par P-256 que **fecha** envelopes | Quem transmite | Uma transmissão | Só a parte pública |
+| **Chave de mídia** (`MediaKey`) | 32 bytes aleatórios que cifram tela e som, em AES-GCM | Quem transmite | Até alguém sair da sala | Nunca |
+
+Nenhuma delas é uma identidade permanente. São todas temporárias, e nenhuma prova quem é a pessoa por trás do nome.
+
+A chave do dispositivo e a de envio são diferentes de propósito. No app para Windows, a janela vai assistir e o Rust transmitir, e as chaves privadas não passam de um para o outro. Por isso o servidor **não** compara `sender_key` com o `public_key` registrado: os dois nunca são iguais.
+
+### O envelope
+
+São 65 bytes: versão (1), geração (4, big-endian), nonce (12) e a chave de mídia cifrada (32, mais 16 da etiqueta).
+
+1. ECDH P-256 entre a chave de envio e a chave do dispositivo de quem recebe.
+2. HKDF-SHA-256, com `salt` = chave pública de envio ‖ chave pública do dispositivo, e `info` = contexto.
+3. AES-256-GCM com um nonce novo a cada envelope, e o contexto como dado autenticado.
+
+O contexto é: versão, sala, remetente, destinatário e geração, cada campo precedido do seu tamanho em 4 bytes.
+
+As chaves públicas têm 65 bytes, sem compressão. Outros formatos são recusados.
+
+### Quem garante o quê
+
+| Afirmação | Quem garante |
 | --- | --- |
-| Entender as partes e como elas conversam | [Arquitetura](docs/arquitetura.md) |
-| Preparar o PC, rodar e testar | [Desenvolvimento](docs/desenvolvimento.md) |
-| Auditar as chaves e os envelopes | [Criptografia](docs/criptografia.md) |
-| Operar a API e saber o que um reinício perde | [Servidor](docs/servidor.md) |
-| Mexer na captura de tela e de som no Windows | [Captura](docs/captura.md) |
-| Ver as rotas e mensagens da API | [OpenAPI](packages/api-types/openapi.json), gerado do código |
+| O envelope veio da pessoa X | **O servidor.** Ele preenche o remetente (`from`) pela sessão, e o cliente não escolhe esse campo |
+| A chave de dispositivo é da pessoa X | **O servidor.** Quem transmite usa a que ele informou |
+| O envelope foi feito para esta sala, este destinatário e esta geração | A criptografia, pelo contexto |
+| O envelope foi fechado com o `sender_key` que veio junto | A criptografia, pelo ECDH e pelo `salt` |
+| A chave de mídia só foi vista por quem recebeu um envelope | A criptografia, se o servidor informou as chaves certas |
+
+Com o servidor honesto, uma pessoa da sala não consegue se passar por outra. Se ela fechar um envelope em nome de outra, o servidor o entrega com o remetente verdadeiro, e o contexto não confere.
+
+Um **servidor adulterado** pode trocar chaves públicas e ler a mídia sem ninguém notar. Isso é um limite aceito, e a interface avisa. Fechar esse buraco exige um segredo que não passe pelo servidor, ou que as pessoas comparem um código por voz.
+
+### Regras das chaves
+
+- **Troca da chave de envio.** Uma pessoa pode usar várias na mesma sala, uma por transmissão. O servidor guarda só o último envelope de cada remetente para cada destinatário.
+- **Geração.** Começa em 1 em cada chave de envio e sobe quando alguém sai. Quem recebe recusa geração menor ou igual à última aceita **daquela chave de envio**.
+- **Consequência.** Um envelope de uma transmissão antiga que nunca foi entregue ainda seria aceito depois. Só um servidor adulterado conseguiria fazer isso.
+- **Envelope inválido.** É ignorado, e a sala segue. Quem o enviou aparece como "esperando a chave" até mandar um válido. Encerrar a conexão deixaria qualquer pessoa da sala derrubar as outras, e não protegeria contra um servidor adulterado, que troca chaves sem gerar erro.
+- **Saída.** Quem transmite cria outra chave de mídia e a envia só a quem ficou. Quem saiu não abre o que vem depois.
+- **Sem criptografia, sem mídia.** Faixas abertas nunca são tocadas nem publicadas.
+
+### O que ela não resolve
+
+- Quem está na sala recebe as chaves e pode gravar.
+- O servidor sabe quem está em qual sala, e quando.
+- O nome é escolhido por quem entra. Qualquer pessoa com o link pode usar o nome de outra.
+- Um aparelho invadido não está protegido.
+
+## Servidor
+
+### Premissa: existe um só processo da API
+
+As pessoas, as sessões e os envelopes ficam na memória (`services/api/src/rooms.rs`). Rodar duas cópias da API ao mesmo tempo **não funciona**: pessoas da mesma sala cairiam em cópias diferentes e não se veriam. O deploy precisa parar a antiga antes de ligar a nova.
+
+O banco guarda só o identificador, o código e as datas de cada sala.
+
+### O que um reinício faz
+
+| | |
+| --- | --- |
+| Continua | As salas e seus códigos. O LiveKit não cai junto, mas cada pessoa refaz a conexão de mídia ao entrar de novo |
+| Perde | Sessões, lista de pessoas, envelopes e contadores de tentativas |
+
+Cada cliente recebe `session_invalid`, entra de novo com o código e ganha outro `person_id`. Isso não preserva a sessão: para os outros, é uma pessoa nova, e quem transmite precisa publicar de novo.
+
+### Um mutex para todas as salas
+
+Todo o estado fica em um `Mutex`. Nada espera por rede ou banco enquanto o segura.
+
+Medido em 30/12/2026 neste PC, sem otimização de compilação, com 100 salas cheias (1.100 pessoas):
+
+| Operação | Mediana | p99 |
+| --- | --- | --- |
+| Repassar um envelope | 1,3 µs | 6,1 µs |
+| Conectar, incluindo assinar os tokens | 64 µs | 307 µs |
+| Varredura, uma vez por segundo | 60 µs | |
+
+O vídeo não passa por aqui. Só vale dividir o estado se a espera pelo mutex aparecer nas métricas. O primeiro passo seria assinar os tokens fora dele, que é quase todo o custo de conectar.
+
+### Métricas a criar com o deploy
+
+Sem pessoa nem sala como label.
+
+| Evento | Como distinguir |
+| --- | --- |
+| Reconexão normal | Conexão de uma sessão que já tinha entrado |
+| Sessão expirada | Remoção por passar do prazo sem voltar, e não por `/rooms/leave` |
+| Servidor reiniciado | Horário de início do processo. `session_invalid` logo depois dele vem do reinício |
+| Sala encerrada | Fechada por ficar vazia |
+| Falha no LiveKit | Só o cliente vê. Precisa de um aviso anônimo do cliente à API |
+| Espera pelo mutex | Histograma do tempo até obter a trava |
+
+## Captura no Windows
+
+O que `crates/capture` precisa respeitar, provado pelos `autoteste` de `prototypes/audio-probe` e `prototypes/video-probe`. Medido em dezembro de 2026, no Windows 11 build 26300, em um notebook com placas Intel e NVIDIA. AMD não foi testada.
+
+### Som
+
+O som é capturado programa por programa, para deixar o Discord e o próprio Backseat de fora.
+
+- **A captura alcança o processo e os filhos diretos, não os netos.** A Microsoft não documenta a profundidade. Um programa só conta como coberto pelo pai direto. Se outra versão do Windows alcançar os netos, o volume deles dobra, e o `autoteste` reprova.
+- **O volume do programa no mixer do Windows afeta a transmissão.** Em 25%, a captura caiu 12 dB.
+- **Um programa excluído, aberto por um já capturado, vaza por um instante.** Medido entre 130 e 150 ms.
+- **Trocar de captura causa uma falha curta**, de até uns 10 ms.
+- **Não dá para separar abas.** O som do navegador vai inteiro.
+- **Se um programa tem um excluído abaixo dele, o som do próprio programa se perde.**
+
+Não testados: troca de fone durante a captura, e mixers virtuais como Voicemeeter e Sonar, que podem levar a voz do Discord para outro processo.
+
+### Vídeo
+
+O app captura, codifica na GPU com Media Foundation e entrega pronto ao LiveKit. O SDK Rust do LiveKit (0.15.0) não usa o codificador da GPU no Windows, e assim funciona em NVIDIA e Intel sem manter um fork dele.
+
+- **Folga do codificador: 1/8 de segundo, e quadro-chave só a pedido.** Com folga maior, trocas de cena geravam quadros de até 783 KB e travavam a imagem. Depois do ajuste, o maior teve 71 KB.
+- **Todo início de bloco H.264 precisa ter 4 bytes.** Com 3, o vídeo da Intel não decifra.
+- **Na Intel, o modo de baixa latência não sustenta 60 fps.** Desligado, o atraso é de cerca de 25 ms, contra 2,5 ms na NVIDIA.
+- **Em notebook híbrido, o DXGI pode dizer que o monitor é da placa errada.** A ligação real vem do `QueryDisplayConfig`. A NVIDIA só libera o codificador se o programa exporta `NvOptimusEnablement`.
+- **O cliente nativo do LiveKit não conecta mídia por 127.0.0.1.**
+- **Compilar o SDK exige `+crt-static` e caminhos curtos.** Por isso há uma só pasta de saída, na raiz.
+
+#### Pendente: Intel ocupada perde quadros
+
+A placa padrão é a que alimenta o monitor, para a imagem não ser copiada entre placas. Quando é a Intel, e ela também atende navegador e outros programas, o transmissor atrasa e pula quadros: houve segundos com 34 a 50, e trechos piores. Na mesma cena, a NVIDIA ficou em 60 fps. Medido na bateria. O app precisa resolver isso, com prioridade de GPU ou outra escolha de placa.
+
+Também falta uma reserva para PC sem codificador na GPU.
+
+## Desenvolvimento
+
+### Testar
+
+| Comando | O que confere | Precisa de |
+| --- | --- | --- |
+| `cargo test --workspace` | API e criptografia | Banco de teste |
+| `npm run check` | Tipos e este README | |
+| `npm test` | Sessão, chaves, volume e textos | |
+| `npm run build` e `npm run e2e` | Vídeo e som reais no Chrome | Windows, banco, LiveKit e o `video-probe` compilado com `--release` |
+
+Por enquanto não há verificação automática no GitHub: rode a tabela, `cargo fmt --check` e `cargo clippy --workspace --all-targets -- -D warnings` antes de cada envio.
+
+Se o `e2e` falhar por poucos quadros, a placa pode estar ocupada. `E2E_GPU=NVIDIA` escolhe outra para codificar. O motivo está em [captura](#pendente-intel-ocupada-perde-quadros).
+
+### Mudar a API
+
+Edite `crates/api-types` ou as rotas e rode `npm run generate:api`. O arquivo gerado vai no mesmo commit.
+
+### Mudar a criptografia
+
+Mude juntos [a especificação](#criptografia), `crates/e2ee` e `packages/e2ee`. Os vetores vêm de `shared/testdata/generate-envelopes.mjs`, que usa outra implementação de propósito.
+
+### Convenções
+
+- Comentários no código só quando necessários, e em inglês. Documentação e commits em português.
+- Todo texto da interface fica em `packages/i18n`, nos dois idiomas.
+- O visual segue o protótipo de design à risca. O que ele não prevê é decidido antes, não inventado.
 
 ## Licença
 

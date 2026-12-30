@@ -1,6 +1,6 @@
 //! Who is in each room. Lives in memory, because there is a single server and people join
 //! again if it restarts. The database only remembers which rooms are open. See
-//! `docs/servidor.md`.
+//! "Servidor" in the README.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
