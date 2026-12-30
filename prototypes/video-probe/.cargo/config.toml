@@ -1,3 +1,0 @@
-# A libwebrtc do LiveKit para Windows é compilada com o runtime C estático.
-[target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]

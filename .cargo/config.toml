@@ -6,3 +6,7 @@ target-dir = "target"
 # The test database in infra/compose.dev.yml. A value already set wins.
 [env]
 DATABASE_URL = "postgres://backseat:backseat@127.0.0.1:5433/backseat"
+
+# LiveKit's libwebrtc for Windows is built with the static C runtime.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

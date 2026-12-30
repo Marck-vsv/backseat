@@ -26,6 +26,8 @@ pub struct Adapter {
 pub struct Monitor {
     pub handle: HMONITOR,
     pub name: String,
+    /// Corner on the desktop, in pixels.
+    pub position: (i32, i32),
     pub size: Size,
     /// Card that drives the monitor, if Windows tells.
     pub adapter: Option<LUID>,
@@ -110,6 +112,7 @@ pub fn monitors() -> Result<Vec<Monitor>> {
                 handle: description.Monitor,
                 adapter: connection.map(|(_, adapter)| *adapter),
                 name,
+                position: (area.left, area.top),
                 size: Size {
                     width: (area.right - area.left) as u32,
                     height: (area.bottom - area.top) as u32,

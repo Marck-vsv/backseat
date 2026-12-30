@@ -14,13 +14,12 @@ use std::process::{Command, ExitCode};
 use std::time::Duration;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use windows::Win32::Media::MediaFoundation::{MF_VERSION, MFSTARTUP_FULL, MFStartup};
-use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
 
-use backseat_capture::screen::encoder::{self, Settings};
+use backseat_capture::screen;
+use backseat_capture::screen::encoder::Settings;
 use backseat_capture::screen::gpu::{self, Adapter, Size};
 use browser::Browser;
 use transmit::{Input, Report, Session};
@@ -194,22 +193,13 @@ fn start_windows() -> Result<()> {
     unsafe {
         // Sem isto, o Windows informa o tamanho do monitor já dividido pela escala.
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
-            .and_then(|()| RoInitialize(RO_INIT_MULTITHREADED))
-            .and_then(|()| MFStartup(MF_VERSION, MFSTARTUP_FULL))
+            .and_then(|()| screen::init())
             .map_err(|e| e.to_string())
     }
 }
 
-/// Placas que codificam, sem repetir a que aparece de novo por um monitor virtual.
 fn encoding_adapters() -> Result<Vec<Adapter>> {
-    let mut found: Vec<Adapter> = Vec::new();
-    for adapter in gpu::adapters().map_err(|e| e.to_string())? {
-        let encodes = encoder::available(&adapter).is_ok_and(|list| !list.is_empty());
-        if encodes && found.iter().all(|other| other.name != adapter.name) {
-            found.push(adapter);
-        }
-    }
-    Ok(found)
+    screen::encoding_adapters().map_err(|e| e.to_string())
 }
 
 fn list() -> Result<()> {
@@ -238,12 +228,9 @@ fn choose(monitor: usize, adapter: Option<String>) -> Result<(gpu::Monitor, Adap
     let wanted = adapter.unwrap_or_default().to_lowercase();
     let mut adapters = encoding_adapters()?;
     adapters.retain(|adapter| adapter.name.to_lowercase().contains(&wanted));
-    let own = |adapter: &Adapter| Some(adapter.luid) == monitor.adapter;
-    let at = adapters.iter().position(own).unwrap_or(0);
-    if adapters.is_empty() {
-        return Err("nenhuma placa com esse nome codifica H.264".into());
-    }
-    Ok((monitor, adapters.swap_remove(at)))
+    let adapter = screen::adapter_for(&monitor, adapters);
+    let adapter = adapter.ok_or("nenhuma placa com esse nome codifica H.264")?;
+    Ok((monitor, adapter))
 }
 
 fn transmit_screen(

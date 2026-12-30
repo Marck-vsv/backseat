@@ -4,6 +4,7 @@ pub mod loopback;
 pub mod mixer;
 pub mod process_tree;
 pub mod processes;
+pub mod programs;
 pub mod recorder;
 pub mod selection;
 pub mod sessions;
