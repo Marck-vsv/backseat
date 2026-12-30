@@ -2,7 +2,7 @@
 
 Transmita a tela e o som para um grupo de amigos, cifrados de ponta a ponta. A voz continua no Discord.
 
-> Em construção. A página para assistir e o servidor de salas funcionam em desenvolvimento. O app para Windows ainda não existe, e nada foi publicado.
+> Em construção. O app para Windows, a página para assistir e o servidor de salas funcionam em desenvolvimento. Nada foi publicado, e ainda não há instalador.
 
 - [Rodar no seu PC](#rodar-no-seu-pc)
 - [Arquitetura](#arquitetura): as partes e como elas conversam
@@ -30,7 +30,15 @@ npm run dev
 
 A página abre em `http://127.0.0.1:5173`. O banco é só de teste e perde tudo ao parar.
 
-Para ter o que assistir enquanto o app não existe, use o transmissor de teste:
+Com isso no ar, abra o app em outro terminal:
+
+```sh
+npm run app
+```
+
+A primeira compilação demora. O app cria a sala, transmite a tela com o som e assiste aos outros. `Ctrl+Shift+P` pausa e volta, mesmo com o jogo na frente.
+
+Para ter o que assistir sem o app, use o transmissor de teste:
 
 ```sh
 cd prototypes/video-probe
@@ -82,8 +90,9 @@ Quando alguém sai, quem transmite cria outra chave de mídia e a envia só a qu
 
 | Pasta | O que faz | Estado |
 | --- | --- | --- |
+| `apps/desktop` | App para Windows, em Tauri: cria a sala, transmite e assiste | Funciona |
 | `apps/web` | Página para entrar pelo link e assistir | Funciona |
-| `packages/ui` | Telas em React, que o app também vai usar | Funciona |
+| `packages/ui` | Telas em React, usadas pela página e pelo app | Funciona |
 | `packages/room` | Entrada, reconexão, chaves e LiveKit, sem interface | Funciona |
 | `packages/e2ee` | Abre envelopes no navegador | Funciona |
 | `packages/i18n` | Textos em pt-BR e inglês | Funciona |
@@ -95,7 +104,7 @@ Quando alguém sai, quem transmite cria outra chave de mídia e a envia só a qu
 | `shared/testdata` | Vetores que conferem Rust e web | |
 | `prototypes` | Medem `crates/capture` com tons e imagens de teste, fora do workspace | Ferramentas de teste |
 
-Ainda não existem: o app para Windows, o deploy e o painel.
+Ainda não existem: o instalador, o deploy e o painel.
 
 ### Regras que atravessam o código
 
@@ -120,7 +129,7 @@ Esta seção é a especificação do protocolo. O código está em `crates/e2ee`
 
 Nenhuma delas é uma identidade permanente. São todas temporárias, e nenhuma prova quem é a pessoa por trás do nome.
 
-A chave do dispositivo e a de envio são diferentes de propósito. No app para Windows, a janela vai assistir e o Rust transmitir, e as chaves privadas não passam de um para o outro. Por isso o servidor **não** compara `sender_key` com o `public_key` registrado: os dois nunca são iguais.
+A chave do dispositivo e a de envio são diferentes de propósito. No app para Windows, a janela assiste e o Rust transmite, e as chaves privadas não passam de um para o outro. Por isso o servidor **não** compara `sender_key` com o `public_key` registrado: os dois nunca são iguais.
 
 ### O envelope
 
@@ -222,6 +231,7 @@ O som é capturado programa por programa, para deixar o Discord e o próprio Bac
 - **Trocar de captura causa uma falha curta**, de até uns 10 ms.
 - **Não dá para separar abas.** O som do navegador vai inteiro.
 - **Se um programa tem um excluído abaixo dele, o som do próprio programa se perde.**
+- **O que sai do app não volta para a sala.** O `e2e:app` confere isso, e reprova com a exclusão desligada.
 
 Não testados: troca de fone durante a captura, e mixers virtuais como Voicemeeter e Sonar, que podem levar a voz do Discord para outro processo.
 
@@ -236,11 +246,13 @@ O app captura, codifica na GPU com Media Foundation e entrega pronto ao LiveKit.
 - **O cliente nativo do LiveKit não conecta mídia por 127.0.0.1.**
 - **Compilar o SDK exige `+crt-static` e caminhos curtos.** Por isso há uma só pasta de saída, na raiz.
 
-#### Pendente: Intel ocupada perde quadros
+#### Intel ocupada perde quadros
 
-A placa padrão é a que alimenta o monitor, para a imagem não ser copiada entre placas. Quando é a Intel, e ela também atende navegador e outros programas, o transmissor atrasa e pula quadros: houve segundos com 34 a 50, e trechos piores. Na mesma cena, a NVIDIA ficou em 60 fps. Medido na bateria. O app precisa resolver isso, com prioridade de GPU ou outra escolha de placa.
+A placa padrão é a que alimenta o monitor, para a imagem não ser copiada entre placas. Quando é a Intel, e ela também atende navegador e outros programas, o transmissor atrasa e pula quadros: houve segundos com 34 a 50, e trechos piores. Na mesma cena, a NVIDIA ficou em 60 fps. Medido na bateria.
 
-Também falta uma reserva para PC sem codificador na GPU.
+Capturar e codificar, sozinhos, sustentam 60 fps mesmo com a Intel lotada. Dar prioridade de GPU ao app não trouxe ganho medível, então não foi feito. A queda aparece quando o navegador que assiste usa a mesma placa: o app entregou 60 quadros por segundo, e o Chrome só decodificou de 18 a 39. É o caso dos testes, em que os dois rodam no mesmo PC. O app ainda não deixa escolher a placa.
+
+Falta uma reserva para PC sem codificador na GPU.
 
 ## Desenvolvimento
 
@@ -248,14 +260,17 @@ Também falta uma reserva para PC sem codificador na GPU.
 
 | Comando | O que confere | Precisa de |
 | --- | --- | --- |
-| `cargo test --workspace` | API e criptografia | Banco de teste |
+| `cargo test --workspace` | API, criptografia, captura e chaves do app | Banco de teste |
 | `npm run check` | Tipos e este README | |
 | `npm test` | Sessão, chaves, volume e textos | |
 | `npm run build` e `npm run e2e` | Vídeo e som reais no Chrome | Windows, banco, LiveKit e o `video-probe` compilado com `--release` |
+| `npm run build` e `npm run e2e:app` | O app de verdade: transmitir, pausar, trocar de fonte e não devolver o som dos amigos | O mesmo, mais o `audio-probe` compilado com `--release` |
 
 Por enquanto não há verificação automática no GitHub: rode a tabela, `cargo fmt --check` e `cargo clippy --workspace --all-targets -- -D warnings` antes de cada envio.
 
-Se o `e2e` falhar por poucos quadros, a placa pode estar ocupada. `E2E_GPU=NVIDIA` escolhe outra para codificar. O motivo está em [captura](#pendente-intel-ocupada-perde-quadros).
+O `e2e:app` mostra a sua tela em uma sala local, toma o foco por um instante e toca um tom baixo.
+
+Se o `e2e` falhar por poucos quadros, a placa pode estar ocupada. `E2E_GPU=NVIDIA` escolhe outra para codificar. O motivo está em [captura](#intel-ocupada-perde-quadros).
 
 ### Mudar a API
 
