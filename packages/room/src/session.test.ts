@@ -251,3 +251,36 @@ test("ignores an invalid envelope, and still takes the next one", async () => {
   assert.deepEqual(FakeMedia.all[0]?.keys, [KEY]);
   session.leave();
 });
+
+test("counts the connections, so that lost envelopes can be sent again", async () => {
+  const session = await start();
+  FakeSocket.last.receive(welcome([]));
+  assert.equal(session.getState().connections, 1);
+  session.sendEnvelope("ana", "key", "envelope");
+  assert.deepEqual(FakeSocket.last.sent.at(-1), {
+    type: "envelope",
+    to: "ana",
+    sender_key: "key",
+    envelope: "envelope",
+  });
+  FakeSocket.last.close();
+  await until(() => FakeSocket.all.length === 2);
+  FakeSocket.last.receive(welcome([]));
+  assert.equal(session.getState().connections, 2);
+  session.leave();
+});
+
+test("asks for new tokens with the session it has now", async () => {
+  const joined = { room_id: "room", person_id: "new", code: "K7M2-QP9X", session_token: "other" };
+  const request = mock.method(globalThis, "fetch", async () => Response.json(joined));
+  const session = await start();
+  FakeSocket.last.refuse("session_invalid");
+  await until(() => FakeSocket.all.length === 2 && FakeSocket.last.sent.length === 1);
+  request.mock.mockImplementation(async () => Response.json(media));
+  assert.deepEqual(await session.renewMedia(), media);
+  const [url, options] = request.mock.calls.at(-1)?.arguments ?? [];
+  assert.equal(url, "http://api.test/rooms/media");
+  assert.equal(options?.body, JSON.stringify({ session_token: "other" }));
+  assert.equal(session.roomId, "room");
+  session.leave();
+});

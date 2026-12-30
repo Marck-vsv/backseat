@@ -42,12 +42,13 @@ async fn session(app: &App, socket: &mut WebSocket) -> Result<(), ErrorCode> {
     };
     let (outbox, inbox) = mpsc::channel(QUEUE_SIZE);
     let connection = {
-        let media = |room, person| {
-            let access = app.config.livekit.access(room, person);
-            access.expect("the LiveKit key is checked on startup")
-        };
         let rooms = &mut app.state().rooms;
-        rooms.connect(&session_token, outbox, media, Instant::now())
+        rooms.connect(
+            &session_token,
+            outbox,
+            |room, person| app.media(room, person),
+            Instant::now(),
+        )
     }
     .ok_or(ErrorCode::SessionInvalid)?;
     let result = relay(app, socket, connection, inbox).await;

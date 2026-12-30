@@ -1,11 +1,11 @@
 import type { JoinRoom, Joined } from "@backseat/api-types";
 import { Device } from "@backseat/e2ee";
 
-import { ApiError, joinRoom, toBase64 } from "./api.ts";
+import { ApiError, createRoom, joinRoom, toBase64 } from "./api.ts";
 import { canDecrypt, LiveKitConnection } from "./media.ts";
 import { RoomSession } from "./session.ts";
 
-export type { Person } from "@backseat/api-types";
+export type { Media, Person } from "@backseat/api-types";
 export { ApiError, type RoomError } from "./api.ts";
 export { readCode } from "./code.ts";
 export { canDecrypt, type Stream } from "./media.ts";
@@ -14,7 +14,8 @@ export { loadVolume, saveVolume, type Volume } from "./volume.ts";
 
 export interface EnterOptions {
   apiUrl: string;
-  code: string;
+  /** Absent to create a room. */
+  code?: string | undefined;
   name: string;
   client: JoinRoom["client"];
   /** Creates LiveKit's `e2ee-worker`. Each bundler has its own way to do it. */
@@ -31,7 +32,10 @@ export async function enterRoom(options: EnterOptions): Promise<Entered> {
   if (!canDecrypt()) throw new ApiError("unsupported");
   const device = await Device.generate();
   const person = { name, client, public_key: toBase64(device.publicKey) };
-  const joined: Joined = await joinRoom(apiUrl, { code, ...person });
+  const { public_key } = person;
+  const joined: Joined = await (code
+    ? joinRoom(apiUrl, { code, ...person })
+    : createRoom(apiUrl, { name, public_key }));
   const session = new RoomSession({
     apiUrl,
     person,

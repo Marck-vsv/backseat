@@ -104,6 +104,11 @@ impl Rooms {
         })
     }
 
+    /// Room and person that a session belongs to.
+    pub fn place(&self, session_token: &str) -> Option<(Uuid, Uuid)> {
+        self.sessions.get(session_token).copied()
+    }
+
     /// Puts the `welcome` in the outbox before anything else can get there.
     pub fn connect(
         &mut self,
@@ -112,7 +117,7 @@ impl Rooms {
         media: impl FnOnce(Uuid, Uuid) -> Media,
         now: Instant,
     ) -> Option<Connection> {
-        let (room_id, person_id) = *self.sessions.get(session_token)?;
+        let (room_id, person_id) = self.place(session_token)?;
         self.connections += 1;
         let id = self.connections;
         let room = self.rooms.get_mut(&room_id)?;
@@ -152,7 +157,7 @@ impl Rooms {
     }
 
     pub fn leave(&mut self, session_token: &str, now: Instant) {
-        if let Some((room, person)) = self.sessions.get(session_token).copied() {
+        if let Some((room, person)) = self.place(session_token) {
             self.remove(room, person, now);
         }
     }

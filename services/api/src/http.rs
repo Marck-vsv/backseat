@@ -7,7 +7,9 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use backseat_api_types::{Client, CreateRoom, ErrorBody, ErrorCode, JoinRoom, Joined, LeaveRoom};
+use backseat_api_types::{
+    Client, CreateRoom, ErrorBody, ErrorCode, JoinRoom, Joined, Media, Session,
+};
 use uuid::Uuid;
 
 use crate::{App, code, db, is_public_key};
@@ -138,16 +140,34 @@ pub async fn join_room(
 #[utoipa::path(
     post,
     path = "/rooms/leave",
-    request_body = LeaveRoom,
+    request_body = Session,
     responses((status = NO_CONTENT), (status = "4XX", body = ErrorBody))
 )]
 pub async fn leave_room(
     State(app): State<Arc<App>>,
-    body: Result<Json<LeaveRoom>, JsonRejection>,
+    body: Result<Json<Session>, JsonRejection>,
 ) -> Result<StatusCode, Failure> {
-    let Json(LeaveRoom { session_token }) = body?;
+    let Json(Session { session_token }) = body?;
     app.state().rooms.leave(&session_token, Instant::now());
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// New LiveKit tokens for who is already in the room. The ones from `welcome` expire long
+/// before most people decide to transmit.
+#[utoipa::path(
+    post,
+    path = "/rooms/media",
+    request_body = Session,
+    responses((status = OK, body = Media), (status = "4XX", body = ErrorBody))
+)]
+pub async fn renew_media(
+    State(app): State<Arc<App>>,
+    body: Result<Json<Session>, JsonRejection>,
+) -> Result<Json<Media>, Failure> {
+    let Json(Session { session_token }) = body?;
+    let place = app.state().rooms.place(&session_token);
+    let (room, person) = place.ok_or(ErrorCode::SessionInvalid)?;
+    Ok(Json(app.media(room, person)))
 }
 
 fn check(name: &str, public_key: &str) -> Result<String, ErrorCode> {

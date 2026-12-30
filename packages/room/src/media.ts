@@ -14,6 +14,8 @@ import {
 export interface Stream {
   personId: string;
   watching: boolean;
+  /** Whoever transmits stopped sending for a while. */
+  paused: boolean;
   /** Which screen of the person it is, and its quality. Known before watching. */
   screen?: number | undefined;
   frameRate?: number | undefined;
@@ -74,6 +76,8 @@ export class LiveKitConnection implements MediaConnection {
       .on(RoomEvent.TrackUnpublished, update)
       .on(RoomEvent.TrackSubscribed, update)
       .on(RoomEvent.TrackUnsubscribed, update)
+      .on(RoomEvent.TrackMuted, update)
+      .on(RoomEvent.TrackUnmuted, update)
       .on(RoomEvent.ParticipantConnected, update)
       .on(RoomEvent.ParticipantDisconnected, update)
       .on(RoomEvent.AudioPlaybackStatusChanged, update)
@@ -114,8 +118,11 @@ export class LiveKitConnection implements MediaConnection {
   }
 
   #update(): void {
+    // Who transmits is here twice, and would hear itself.
+    const me = this.#room.localParticipant.identity.replace(/:watch$/, "");
     const transmitting = [...this.#room.remoteParticipants.values()].filter(
-      (person) => person.getTrackPublication(Track.Source.ScreenShare)?.isEncrypted,
+      (person) =>
+        person.identity !== me && person.getTrackPublication(Track.Source.ScreenShare)?.isEncrypted,
     );
     const watched = this.#chosen ?? new Set([transmitting[0]?.identity]);
     this.streams = transmitting.map((person) => this.#stream(person, watched.has(person.identity)));
@@ -137,6 +144,7 @@ export class LiveKitConnection implements MediaConnection {
     return {
       personId: person.identity,
       watching,
+      paused: !!screen?.isMuted,
       screen: number ? Number(number) : undefined,
       frameRate: frameRate ? Number(frameRate) : undefined,
       height: screen?.dimensions?.height,

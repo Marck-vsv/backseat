@@ -2,13 +2,14 @@ import type {
   ClientMessage,
   JoinRoom,
   Joined,
+  Media,
   Person,
   ReceivedEnvelope,
   ServerMessage,
 } from "@backseat/api-types";
 import { type Device, type OpenedEnvelope, Receiver } from "@backseat/e2ee";
 
-import { ApiError, fromBase64, joinRoom, leaveRoom, type RoomError } from "./api.ts";
+import { ApiError, fromBase64, joinRoom, leaveRoom, renewMedia, type RoomError } from "./api.ts";
 import type { MediaConnection, MediaEvents, Stream } from "./media.ts";
 
 const FIRST_DELAY = 500;
@@ -19,6 +20,8 @@ export interface RoomState {
   /** Why it ended. Absent when the person chose to leave. */
   error?: RoomError;
   personId: string;
+  /** Goes up on every connection to the API. Envelopes sent while it was down were lost. */
+  connections: number;
   people: Person[];
   streams: Stream[];
   /** People whose media this device can open. */
@@ -55,6 +58,7 @@ export class RoomSession {
     this.#state = {
       status: "connecting",
       personId: this.#joined.person_id,
+      connections: 0,
       people: [],
       streams: [],
       keys: new Set(),
@@ -69,6 +73,19 @@ export class RoomSession {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
   };
+
+  get roomId(): string {
+    return this.#joined.room_id;
+  }
+
+  /** Tokens to transmit with. They only last long enough to connect. */
+  renewMedia(): Promise<Media> {
+    return renewMedia(this.#options.apiUrl, this.#joined.session_token);
+  }
+
+  sendEnvelope(to: string, sender_key: string, envelope: string): void {
+    this.#send({ type: "envelope", to, sender_key, envelope });
+  }
 
   watch(personId: string, watching: boolean): void {
     this.#media?.watch(personId, watching);
@@ -180,7 +197,7 @@ export class RoomSession {
     const { people } = this.#state;
     switch (message.type) {
       case "welcome": {
-        this.#set({ people: message.people });
+        this.#set({ people: message.people, connections: this.#state.connections + 1 });
         // Whoever left while the connection was down is only missing from the list.
         for (const id of this.#opened.keys()) if (!this.#isHere(id)) this.#opened.delete(id);
         this.#keysChanged();

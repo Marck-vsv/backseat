@@ -97,7 +97,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LeaveRoom"
+                "$ref": "#/components/schemas/Session"
               }
             }
           },
@@ -105,6 +105,42 @@
         },
         "responses": {
           "204": {},
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rooms/media": {
+      "post": {
+        "summary": "New LiveKit tokens for who is already in the room. The ones from `welcome` expire long\nbefore most people decide to transmit.",
+        "operationId": "renew_media",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Session"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Media"
+                }
+              }
+            }
+          },
           "4XX": {
             "content": {
               "application/json": {
@@ -282,20 +318,9 @@
           }
         }
       },
-      "LeaveRoom": {
-        "type": "object",
-        "required": [
-          "session_token"
-        ],
-        "properties": {
-          "session_token": {
-            "type": "string"
-          }
-        }
-      },
       "Media": {
         "type": "object",
-        "description": "LiveKit access. The tokens are short-lived: use the ones from the latest `welcome`.",
+        "description": "LiveKit access. The tokens are short-lived: use them right away, and ask for others later.",
         "required": [
           "url",
           "watch_token",
@@ -475,6 +500,18 @@
             }
           }
         ]
+      },
+      "Session": {
+        "type": "object",
+        "description": "Says who is asking, for requests made from inside a room.",
+        "required": [
+          "session_token"
+        ],
+        "properties": {
+          "session_token": {
+            "type": "string"
+          }
+        }
       }
     }
   }

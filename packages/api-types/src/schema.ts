@@ -74,6 +74,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rooms/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * New LiveKit tokens for who is already in the room. The ones from `welcome` expire long
+         *     before most people decide to transmit.
+         */
+        post: operations["renew_media"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/session": {
         parameters: {
             query?: never;
@@ -148,10 +168,7 @@ export interface components {
             /** @description Secret that authenticates the WebSocket. */
             session_token: string;
         };
-        LeaveRoom: {
-            session_token: string;
-        };
-        /** @description LiveKit access. The tokens are short-lived: use the ones from the latest `welcome`. */
+        /** @description LiveKit access. The tokens are short-lived: use them right away, and ask for others later. */
         Media: {
             /** @description Can only publish. Its LiveKit identity is the `person_id`. */
             publish_token: string;
@@ -198,6 +215,10 @@ export interface components {
             code: components["schemas"]["ErrorCode"];
             /** @enum {string} */
             type: "error";
+        };
+        /** @description Says who is asking, for requests made from inside a room. */
+        Session: {
+            session_token: string;
         };
     };
     responses: never;
@@ -296,7 +317,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["LeaveRoom"];
+                "application/json": components["schemas"]["Session"];
             };
         };
         responses: {
@@ -305,6 +326,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    renew_media: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Session"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Media"];
+                };
             };
             "4XX": {
                 headers: {

@@ -12,12 +12,16 @@ use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
+use axum::http::{HeaderValue, Method, header};
+use backseat_api_types::Media;
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use sqlx::PgPool;
 use tokio::net::TcpListener;
+use tower_http::cors::CorsLayer;
 use utoipa::OpenApi;
 use utoipa_axum::{router::OpenApiRouter, routes};
+use uuid::Uuid;
 
 use limit::Limiter;
 pub use media::LiveKit;
@@ -26,6 +30,8 @@ use rooms::Rooms;
 pub static MIGRATIONS: sqlx::migrate::Migrator = sqlx::migrate!();
 
 const MAX_MESSAGE_SIZE: usize = 4096;
+/// Where the window of the Windows app lives. The web page has the same origin as the API.
+const APP_ORIGIN: HeaderValue = HeaderValue::from_static("http://tauri.localhost");
 const MINUTE: Duration = Duration::from_secs(60);
 
 #[derive(Clone)]
@@ -69,6 +75,11 @@ impl App {
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().expect("no panic while holding the lock")
     }
+
+    fn media(&self, room: Uuid, person: Uuid) -> Media {
+        let access = self.config.livekit.access(room, person);
+        access.expect("the LiveKit key is checked on startup")
+    }
 }
 
 #[derive(OpenApi)]
@@ -84,6 +95,7 @@ fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(http::create_room))
         .routes(routes!(http::join_room))
         .routes(routes!(http::leave_room))
+        .routes(routes!(http::renew_media))
         .routes(routes!(socket::connect))
 }
 
@@ -109,6 +121,12 @@ pub async fn serve(listener: TcpListener, pool: PgPool, config: Config) -> Resul
     });
     let router: Router = routes()
         .layer(DefaultBodyLimit::max(MAX_MESSAGE_SIZE))
+        .layer(
+            CorsLayer::new()
+                .allow_origin(APP_ORIGIN)
+                .allow_methods([Method::POST])
+                .allow_headers([header::CONTENT_TYPE]),
+        )
         .with_state(app.clone())
         .into();
     let service = router.into_make_service_with_connect_info::<SocketAddr>();

@@ -274,6 +274,47 @@ async fn media_tokens_grant_only_what_each_connection_needs(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn whoever_is_in_the_room_gets_new_media_tokens(pool: PgPool) {
+    let server = Server::start(pool, config()).await;
+    let ana = server.create("ana").await;
+    let body = json!({ "session_token": ana.session_token });
+    let media: Media = server
+        .post("/rooms/media", body.clone())
+        .await
+        .json()
+        .await
+        .unwrap();
+    let verifier = TokenVerifier::with_api_key("key", "secret");
+    let publish = verifier.verify(&media.publish_token).unwrap();
+    assert_eq!(publish.sub, ana.person_id.to_string());
+    assert_eq!(publish.video.room, ana.room_id.to_string());
+
+    server.post("/rooms/leave", body.clone()).await;
+    let refused = (401, ErrorCode::SessionInvalid);
+    assert_eq!(server.error("/rooms/media", body).await, refused);
+}
+
+#[sqlx::test]
+async fn only_the_app_can_call_from_another_origin(pool: PgPool) {
+    let server = Server::start(pool, config()).await;
+    let allowed = async |origin: &str| {
+        let url = format!("http://{}/rooms", server.address);
+        let request = server.http.request(reqwest::Method::OPTIONS, url);
+        let response = request
+            .header("Origin", origin)
+            .header("Access-Control-Request-Method", "POST")
+            .header("Access-Control-Request-Headers", "content-type")
+            .send()
+            .await
+            .unwrap();
+        let allowed = response.headers().get("access-control-allow-origin");
+        allowed.is_some_and(|value| value == origin)
+    };
+    assert!(allowed("http://tauri.localhost").await);
+    assert!(!allowed("https://example.com").await);
+}
+
+#[sqlx::test]
 async fn reconnecting_keeps_the_place_and_dropping_loses_it(pool: PgPool) {
     let server = Server::start(pool, config()).await;
     let ana = server.create("ana").await;

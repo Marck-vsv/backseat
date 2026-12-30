@@ -31,8 +31,9 @@ pub enum Client {
     Browser,
 }
 
+/// Says who is asking, for requests made from inside a room.
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
-pub struct LeaveRoom {
+pub struct Session {
     pub session_token: String,
 }
 
@@ -63,7 +64,7 @@ pub struct ReceivedEnvelope {
     pub envelope: String,
 }
 
-/// LiveKit access. The tokens are short-lived: use the ones from the latest `welcome`.
+/// LiveKit access. The tokens are short-lived: use them right away, and ask for others later.
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
 pub struct Media {
     pub url: String,
