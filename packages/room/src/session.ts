@@ -95,10 +95,12 @@ export class RoomSession {
     void this.#media?.allowSound();
   }
 
-  leave(): void {
-    if (this.#ended()) return;
-    leaveRoom(this.#options.apiUrl, this.#joined.session_token);
+  /** Resolves when the API knows, for whoever is about to close the program. */
+  leave(): Promise<void> {
+    if (this.#ended()) return Promise.resolve();
+    const told = leaveRoom(this.#options.apiUrl, this.#joined.session_token);
     this.#end();
+    return told;
   }
 
   #newReceiver(): Receiver {
@@ -190,7 +192,8 @@ export class RoomSession {
   }
 
   #send(message: ClientMessage): void {
-    this.#socket?.send(JSON.stringify(message));
+    // Every new connection sends everything again, so nothing is kept for later.
+    if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(message));
   }
 
   #receive(message: Exclude<ServerMessage, { type: "error" }>): void {

@@ -55,10 +55,12 @@ export function RoomClosed({ code }: { code?: string | undefined }) {
   );
 }
 
-export function CodeBubble({ code, small = false }: { code: string; small?: boolean }) {
+type BubbleSize = "small" | "medium" | "large";
+
+export function CodeBubble({ code, size }: { code: string; size?: BubbleSize }) {
   const { t } = useI18n();
   return (
-    <div className={small ? "bubble small" : "bubble"}>
+    <div className="bubble" data-size={size}>
       <span className="bubble-tail" aria-hidden="true" />
       <div className="bubble-label">{t("room")}</div>
       <div className="bubble-code">{code.replace("-", " ")}</div>

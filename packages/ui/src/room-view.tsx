@@ -1,24 +1,58 @@
 import type { RoomSession, Stream } from "@backseat/room";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { CodeBubble, Door, DoorMessage, ReceivingKeys, RoomClosed } from "./door.tsx";
 import { Encryption } from "./encryption.tsx";
 import { Glow } from "./glow.tsx";
 import { useI18n } from "./i18n.tsx";
-import { LeaveIcon, LockIcon } from "./icons.tsx";
+import {
+  InviteIcon,
+  LeaveIcon,
+  LinkIcon,
+  LockIcon,
+  SettingsIcon,
+  TransmitIcon,
+} from "./icons.tsx";
 import { Tile } from "./tile.tsx";
 
 const MY_COLOR = "#0A7D4D";
 const COLORS = ["#A4506C", "#36739B", "#86672F", "#5C6788"];
+
+/** What the person is transmitting. */
+export interface OwnStream {
+  screen: number;
+  height: number;
+  frameRate: number;
+  sound: boolean;
+  paused: boolean;
+  /** In milliseconds, without the time spent paused. */
+  elapsed(): number;
+}
+
+/** What only the app does. A browser can't transmit. */
+export interface RoomHost {
+  own: OwnStream | undefined;
+  /** What the own screen looks like now. */
+  preview: ReactNode;
+  shortcut: string;
+  glass: boolean;
+  onTransmit(): void;
+  onPause(paused: boolean): void;
+  onStop(): void;
+  onInvite(): void;
+  onCopyLink(): void;
+  onSettings(): void;
+}
 
 interface RoomViewProps {
   session: RoomSession;
   code: string;
   name: string;
   onAgain(): void;
+  host?: RoomHost;
 }
 
-export function RoomView({ session, code, name, onAgain }: RoomViewProps) {
+export function RoomView({ session, code, name, onAgain, host }: RoomViewProps) {
   const { t } = useI18n();
   const room = useSyncExternalStore(session.subscribe, session.getState);
   const [chosen, setChosen] = useState<string>();
@@ -50,11 +84,17 @@ export function RoomView({ session, code, name, onAgain }: RoomViewProps) {
   const tiles = enlarged ? [enlarged] : watched;
   const queue = enlarged ? [] : room.streams.filter((stream) => !stream.watching);
   const others = room.people.filter((person) => person.id !== room.personId);
+  const own = host?.own;
+  const alone = !!host && !others.length;
+  const ownSource = own && t("source_screen_number", { number: own.screen });
+  const idle = tiles.length ? "person_watching" : "person_connected";
+  const here = own ? (own.paused ? "own_state_paused" : "own_state_live") : "person_here";
   return (
     <div className="room">
-      <Glow watching={tiles.length > 0} />
+      {(host?.glass ?? true) && <Glow watching={tiles.length > 0 || !!own} />}
       <div className="room-layout">
         <main>
+          {host && own && <OwnBar own={own} host={host} />}
           <div className="stage">
             {tiles.length > 0 && (
               <div className="tiles" data-layout={enlarged ? "enlarged" : tiles.length > 1 ? "many" : "one"}>
@@ -79,13 +119,23 @@ export function RoomView({ session, code, name, onAgain }: RoomViewProps) {
                 })}
               </div>
             )}
-            {!room.streams.length && (
+            {alone && (
+              <section className="waiting">
+                <CodeBubble code={code} size="medium" />
+                <h2>{t("room_empty")}</h2>
+                <p>{t("room_empty_text")}</p>
+                <button type="button" onClick={host.onCopyLink}>
+                  {t("room_empty_copy")}
+                </button>
+              </section>
+            )}
+            {!room.streams.length && !own && !alone && (
               <section className="waiting" role="status">
                 <h2>{t("room_waiting")}</h2>
                 <p>{t(reconnecting ? "room_reconnecting" : "room_waiting_hint")}</p>
               </section>
             )}
-            {queue.length > 0 && (
+            {(queue.length > 0 || (own && !enlarged)) && (
               <div className="queue" data-alone={!tiles.length}>
                 {queue.map((stream) => {
                   const person = nameOf(stream.personId);
@@ -104,16 +154,34 @@ export function RoomView({ session, code, name, onAgain }: RoomViewProps) {
                     </div>
                   );
                 })}
+                {own && !enlarged && (
+                  <div className="queued" data-paused={own.paused}>
+                    {host?.preview}
+                    <div className="queued-text">{t(own.paused ? "own_screen_paused" : "own_screen")}</div>
+                  </div>
+                )}
               </div>
             )}
           </div>
           <div className="controls">
+            {host && !own && (
+              <button className="main-action" type="button" onClick={host.onTransmit}>
+                <TransmitIcon />
+                {t("room_transmit")}
+              </button>
+            )}
             {room.soundBlocked && watched.some((stream) => stream.hasSound) && (
-              <button className="sound" type="button" onClick={() => session.allowSound()}>
+              <button className="main-action" type="button" onClick={() => session.allowSound()}>
                 {t("room_sound_blocked")}
               </button>
             )}
-            <button className="leave" type="button" onClick={() => session.leave()}>
+            {host && (
+              <button type="button" onClick={host.onInvite}>
+                <InviteIcon />
+                {t("room_invite")}
+              </button>
+            )}
+            <button className="leave" type="button" onClick={() => void session.leave()}>
               <LeaveIcon />
               {t("room_leave")}
             </button>
@@ -122,7 +190,18 @@ export function RoomView({ session, code, name, onAgain }: RoomViewProps) {
         {!enlarged && (
           <aside aria-label={t("people_label")}>
             <div className="room-code">
-              <CodeBubble code={code} small />
+              <CodeBubble code={code} size="small" />
+              {host && (
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label={t("room_copy")}
+                  title={t("room_copy")}
+                  onClick={host.onCopyLink}
+                >
+                  <LinkIcon />
+                </button>
+              )}
             </div>
             <div className="people">
               <h2>{t("people_title", { total: others.length + 1 })}</h2>
@@ -130,17 +209,18 @@ export function RoomView({ session, code, name, onAgain }: RoomViewProps) {
                 <Person
                   name={t("people_you", { name })}
                   color={MY_COLOR}
-                  state={t(tiles.length ? "person_watching" : "person_connected")}
+                  state={ownSource ?? t(idle)}
+                  live={!!own}
                 />
                 {others.map((person) => {
                   const stream = room.streams.find(({ personId }) => personId === person.id);
-                  const idle = person.client === "browser" ? "person_browser" : "person_connected";
+                  const away = person.client === "browser" ? "person_browser" : "person_connected";
                   return (
                     <Person
                       key={person.id}
                       name={person.name}
                       color={colorOf(person.id)}
-                      state={stream ? sourceOf(stream) : t(idle)}
+                      state={stream ? sourceOf(stream) : t(away)}
                       live={!!stream}
                       watching={stream?.watching}
                     />
@@ -158,8 +238,19 @@ export function RoomView({ session, code, name, onAgain }: RoomViewProps) {
                 <Avatar name={name} color={MY_COLOR} />
                 <div className="person-text">
                   <div className="me-name">{name}</div>
-                  <div className="person-state">{t("person_here")}</div>
+                  <div className="person-state">{t(here)}</div>
                 </div>
+                {host && (
+                  <button
+                    className="icon-button"
+                    type="button"
+                    aria-label={t("settings")}
+                    title={t("settings")}
+                    onClick={host.onSettings}
+                  >
+                    <SettingsIcon />
+                  </button>
+                )}
               </div>
             </div>
           </aside>
@@ -167,6 +258,54 @@ export function RoomView({ session, code, name, onAgain }: RoomViewProps) {
       </div>
       {explaining && <Encryption onClose={() => setExplaining(false)} />}
     </div>
+  );
+}
+
+function OwnBar({ own, host }: { own: OwnStream; host: RoomHost }) {
+  const { t } = useI18n();
+  const { screen, height, frameRate, sound, paused } = own;
+  const summary = t("own_summary", {
+    source: t("source_screen_number", { number: screen }),
+    quality: t("quality", { height, frameRate }),
+    sound: t(sound ? "own_sound_all" : "own_sound_none"),
+  });
+  return (
+    <div className="own" role="status" data-paused={paused}>
+      <strong>{t(paused ? "own_paused" : "own_live")}</strong>
+      <span className="own-summary">{summary}</span>
+      <Clock elapsed={own.elapsed} />
+      <div className="own-actions">
+        <button
+          type="button"
+          title={t("own_shortcut", { shortcut: host.shortcut })}
+          onClick={() => host.onPause(!paused)}
+        >
+          {t(paused ? "own_resume" : "own_pause")}
+        </button>
+        <button type="button" onClick={host.onTransmit}>
+          {t("own_change")}
+        </button>
+        <button className="own-stop" type="button" onClick={host.onStop}>
+          {t("own_stop")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Clock({ elapsed }: { elapsed(): number }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick((count) => count + 1), 500);
+    return () => clearInterval(timer);
+  }, []);
+  const seconds = Math.floor(elapsed() / 1000);
+  const two = (value: number) => String(value).padStart(2, "0");
+  // Read aloud every second, it would hide everything else.
+  return (
+    <span className="own-time" aria-live="off">
+      {two(Math.floor(seconds / 60))}:{two(seconds % 60)}
+    </span>
   );
 }
 

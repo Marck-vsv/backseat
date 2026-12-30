@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 
 interface IconProps {
-  size: number;
+  size?: number;
   width?: number;
   color?: string;
   children: ReactNode;
 }
 
-function Icon({ size, width = 2, color = "currentColor", children }: IconProps) {
+function Icon({ size = 20, width = 2, color = "currentColor", children }: IconProps) {
   return (
     <svg
       width={size}
@@ -44,15 +44,43 @@ export const SizeIcon = ({ enlarged }: { enlarged: boolean }) => (
   </Icon>
 );
 
-export const StopIcon = () => (
-  <Icon size={19}>
+export const StopIcon = ({ size = 19 }: { size?: number }) => (
+  <Icon size={size}>
     <path d="M6 6 L18 18 M18 6 L6 18" />
   </Icon>
 );
 
 export const LeaveIcon = () => (
-  <Icon size={20}>
+  <Icon>
     <path d="M10 4 H5 V20 H10 M10 12 H21 M17 8 L21 12 L17 16" />
+  </Icon>
+);
+
+export const TransmitIcon = () => (
+  <Icon>
+    <rect x="3" y="4" width="18" height="13" rx="2" />
+    <path d="M8 21 H16 M12 14 V8 M9 10.5 L12 7.5 L15 10.5" />
+  </Icon>
+);
+
+export const InviteIcon = () => (
+  <Icon>
+    <circle cx="10" cy="8" r="4" />
+    <path d="M3 20 Q3 14 10 14 Q13 14 15 15.5 M19 14 V20 M16 17 H22" />
+  </Icon>
+);
+
+export const LinkIcon = () => (
+  <Icon>
+    <path d="M10 14 A4 4 0 0 0 15.7 14 L19 10.7 A4 4 0 0 0 13.3 5 L12 6.3 M14 10 A4 4 0 0 0 8.3 10 L5 13.3 A4 4 0 0 0 10.7 19 L12 17.7" />
+  </Icon>
+);
+
+export const SettingsIcon = () => (
+  <Icon size={21}>
+    <path d="M4 7 H13 M19 7 H20 M4 17 H5 M11 17 H20" />
+    <circle cx="16" cy="7" r="3" />
+    <circle cx="8" cy="17" r="3" />
   </Icon>
 );
 
@@ -70,8 +98,8 @@ export const LockIcon = () => (
   </Icon>
 );
 
-export const Logo = () => (
-  <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
+export const Logo = ({ size = 26 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
     <path d="M5 2 H19 Q23 2 23 6 V14 Q23 18 19 18 H12 L6 23 V18 H5 Q1 18 1 14 V6 Q1 2 5 2 Z" fill="#0A7D4D" />
     <path d="M8.5 6.8 V13.2 M5.3 10 H11.7" stroke="#FFFFFF" strokeWidth="2.4" />
     <circle cx="15.6" cy="11.8" r="1.6" fill="#FFFFFF" />

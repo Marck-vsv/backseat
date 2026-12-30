@@ -27,14 +27,14 @@ export function App() {
     if (!entered) return;
     const { session } = entered;
     // Leaving right away keeps a reloaded page from showing up twice in the list.
-    const leave = () => session.leave();
+    const leave = () => void session.leave();
     addEventListener("pagehide", leave);
     return () => removeEventListener("pagehide", leave);
   }, [entered]);
 
   useEffect(() => {
     const navigate = () => {
-      entered?.session.leave();
+      void entered?.session.leave();
       setEntered(undefined);
       setError(undefined);
       setCode(codeInAddress());

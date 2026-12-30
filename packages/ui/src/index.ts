@@ -1,3 +1,6 @@
-export { I18nProvider } from "./i18n.tsx";
+export { CodeBubble } from "./door.tsx";
+export { I18nProvider, useI18n } from "./i18n.tsx";
+export { LockIcon, Logo, StopIcon } from "./icons.tsx";
 export { JoinForm } from "./join-form.tsx";
-export { RoomView } from "./room-view.tsx";
+export { type OwnStream, type RoomHost, RoomView } from "./room-view.tsx";
+export { LivingRoom } from "./scene.tsx";

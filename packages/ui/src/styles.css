@@ -139,7 +139,40 @@ button {
   white-space: nowrap;
 }
 
-.bubble.small {
+.bubble:is([data-size="medium"], [data-size="large"]) {
+  margin-bottom: 12px;
+  border-radius: 20px;
+
+  .bubble-tail {
+    left: 30px;
+    bottom: -10.769230769230768px;
+    width: 28px;
+    height: 28px;
+  }
+
+  .bubble-label {
+    font-size: 17px;
+  }
+}
+
+.bubble[data-size="medium"] {
+  padding: 14px 26px 8px;
+
+  .bubble-code {
+    font-size: 52px;
+  }
+}
+
+.bubble[data-size="large"] {
+  align-self: center;
+  padding: 14px 28px 8px;
+
+  .bubble-code {
+    font-size: 56px;
+  }
+}
+
+.bubble[data-size="small"] {
   flex: none;
   margin-bottom: 4px;
   padding: 6px 14px 3px;
@@ -493,6 +526,16 @@ button {
   }
 }
 
+.queued[data-paused] > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.queued[data-paused="true"] > canvas {
+  opacity: 0.25;
+}
+
 .queued-text {
   position: absolute;
   left: 8px;
@@ -532,6 +575,72 @@ button {
     color: var(--softer);
     font-size: 16px;
   }
+
+  .bubble + h2 {
+    margin-top: 10px;
+  }
+
+  > button {
+    margin-top: 10px;
+    min-height: 48px;
+    padding: 0 24px;
+    border-radius: 12px;
+    background: var(--green);
+    color: #ffffff;
+    font-size: 16px;
+    font-weight: 700;
+  }
+}
+
+.own {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 6px 6px 6px 18px;
+  border-radius: 14px;
+  background: #ffcb2e;
+  color: #1b1a12;
+
+  &[data-paused="true"] {
+    background: #c9cdd8;
+  }
+
+  strong {
+    font-size: 16px;
+    font-weight: 800;
+  }
+
+  button {
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid #1b1a12;
+    border-radius: 10px;
+    color: #1b1a12;
+    font-weight: 700;
+  }
+
+  .own-stop {
+    padding: 0 16px;
+    border: 0;
+    background: #1b1a12;
+    color: #ffffff;
+  }
+}
+
+.own-summary {
+  flex: 1 1 200px;
+}
+
+.own-time {
+  font-family: var(--mono);
+  font-weight: 700;
+}
+
+.own-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .controls {
@@ -553,14 +662,20 @@ button {
     min-height: 48px;
     padding: 0 16px;
     border-radius: 12px;
-    color: #ffffff;
-    font-weight: 700;
+    background: rgba(255, 255, 255, 0.12);
+    font-weight: 600;
     display: flex;
     align-items: center;
     gap: 9px;
   }
 
-  .sound {
+  .main-action,
+  .leave {
+    color: #ffffff;
+    font-weight: 700;
+  }
+
+  .main-action {
     padding: 0 18px;
     background: var(--green);
   }
@@ -573,8 +688,14 @@ button {
 .room-code {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   padding: 14px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+
+  .icon-button {
+    background: rgba(255, 255, 255, 0.1);
+  }
 }
 
 .people {

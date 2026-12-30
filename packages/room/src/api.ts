@@ -49,9 +49,9 @@ async function post<Answer>(url: string, body: object): Promise<Answer> {
 }
 
 /** `keepalive` lets it finish even while the page closes. */
-export function leaveRoom(apiUrl: string, session_token: string): void {
+export async function leaveRoom(apiUrl: string, session_token: string): Promise<void> {
   const body: Session = { session_token };
-  fetch(`${apiUrl}/rooms/leave`, {
+  await fetch(`${apiUrl}/rooms/leave`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

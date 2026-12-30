@@ -1,4 +1,4 @@
-import { detectLocale, type Translate, translator } from "@backseat/i18n";
+import { detectLocale, type Locale, type Translate, translator } from "@backseat/i18n";
 import { createContext, type ReactNode, useContext, useEffect, useMemo } from "react";
 
 interface I18n {
@@ -7,8 +7,13 @@ interface I18n {
 
 const Context = createContext<I18n | undefined>(undefined);
 
-export function I18nProvider({ children }: { children: ReactNode }) {
-  const locale = detectLocale(navigator.languages);
+interface I18nProviderProps {
+  /** Absent to follow the browser. */
+  locale?: Locale;
+  children: ReactNode;
+}
+
+export function I18nProvider({ locale = detectLocale(navigator.languages), children }: I18nProviderProps) {
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
