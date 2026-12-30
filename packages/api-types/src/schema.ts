@@ -168,8 +168,12 @@ export interface components {
         };
         ReceivedEnvelope: {
             envelope: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Filled by the server from the session, never by who sent it.
+             */
             from: string;
+            /** @description Key pair of one transmission. It is not the `public_key` of the person. */
             sender_key: string;
         };
         ServerMessage: {

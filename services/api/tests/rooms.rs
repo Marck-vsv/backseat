@@ -199,6 +199,62 @@ async fn two_people_join_and_exchange_envelopes(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn a_person_can_change_sender_keys_but_not_who_they_are(pool: PgPool) {
+    let server = Server::start(pool, config()).await;
+    let ana = server.create("ana").await;
+    let (mut ana_socket, _) = server.connect(&ana).await;
+    let device = Device::generate();
+    let body = json!({ "code": ana.code, "name": "bia", "public_key": text(device.public_key()), "client": "app" });
+    let bia: Joined = server.post("/rooms/join", body).await.json().await.unwrap();
+    let (mut bia_socket, _) = server.connect(&bia).await;
+    let caio = server.join(&ana.code, "caio").await;
+    let (mut caio_socket, _) = server.connect(&caio).await;
+    assert!(matches!(
+        bia_socket.next().await,
+        Some(ServerMessage::PersonJoined { .. })
+    ));
+    let [room, ana_id, bia_id] =
+        [ana.room_id, ana.person_id, bia.person_id].map(|id| id.to_string());
+    let bia_key = *device.public_key();
+    let mut receiver = Receiver::new(device, &room, &bia_id);
+    let message = |sender: &Sender| {
+        json!({
+            "type": "envelope",
+            "to": bia.person_id,
+            "from": ana.person_id,
+            "sender_key": text(sender.public_key()),
+            "envelope": BASE64.encode(sender.seal_for(&bia_id, &bia_key)),
+        })
+        .to_string()
+    };
+    let mut receive = async |socket: &mut Socket| {
+        let Some(ServerMessage::Envelope(received)) = socket.next().await else {
+            panic!("bia did not get the envelope");
+        };
+        let envelope = BASE64.decode(received.envelope).unwrap();
+        let from = received.from.to_string();
+        let opened = receiver.open(&from, &key(&received.sender_key), &envelope);
+        (received.from, opened)
+    };
+
+    for _ in 0..2 {
+        let sender = Sender::new(&room, &ana_id);
+        ana_socket.send_text(&message(&sender)).await;
+        let expected = Ok((1, sender.media_key().clone()));
+        assert_eq!(receive(&mut bia_socket).await, (ana.person_id, expected));
+    }
+
+    // Caio seals as Ana, and even asks the server to say so.
+    let fake = Sender::new(&room, &ana_id);
+    caio_socket.send_text(&message(&fake)).await;
+    let rejected = Err(backseat_e2ee::Error::EnvelopeRejected);
+    assert_eq!(receive(&mut bia_socket).await, (caio.person_id, rejected));
+
+    let (_, welcome) = server.connect(&bia).await;
+    assert_eq!(welcome.envelopes, 2, "only the latest from each sender");
+}
+
+#[sqlx::test]
 async fn media_tokens_grant_only_what_each_connection_needs(pool: PgPool) {
     let server = Server::start(pool, config()).await;
     let ana = server.create("ana").await;

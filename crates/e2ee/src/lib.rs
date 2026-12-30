@@ -5,7 +5,7 @@
 //! HKDF-SHA-256, with the public keys of the sender and the recipient as `salt`, and the
 //! context as both `info` and AAD.
 //!
-//! `packages/e2ee` is the web counterpart. `shared/testdata/envelopes.json` checks both.
+//! `docs/criptografia.md` specifies the protocol. `packages/e2ee` is the web counterpart. `shared/testdata/envelopes.json` checks both.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -81,7 +81,7 @@ impl PublicKey {
     }
 }
 
-/// Key pair of this device, created before joining a room.
+/// Key pair that opens envelopes, created before joining a room.
 pub struct Device {
     secret: SecretKey,
     public: PublicKey,
@@ -192,7 +192,7 @@ fn seal(
     .expect("every part has a fixed size")
 }
 
-/// The transmitting side.
+/// The transmitting side. Its key pair is its own, and never the one of a `Receiver`.
 pub struct Sender {
     room: String,
     id: String,

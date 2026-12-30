@@ -68,6 +68,21 @@ test("recusa: envelope repetido, mesmo ao mesmo tempo", async () => {
   await assert.rejects(open(to, vector), { code: "envelope_stale" });
 });
 
+test("a mesma pessoa pode trocar de chave de envio, e a geração recomeça", async () => {
+  const [first] = valid;
+  const second = valid.find(({ name }) => name === "outra chave de envio");
+  assert.ok(second);
+  assert.equal(second.recipientPublicKey, first.recipientPublicKey);
+  const to = await receiver(first);
+  assert.deepEqual((await open(to, first)).mediaKey, bytes(first.mediaKey));
+  assert.deepEqual((await open(to, second)).mediaKey, bytes(second.mediaKey));
+  for (const vector of [first, second]) {
+    await assert.rejects(open(to, vector), { code: "envelope_stale" });
+  }
+  const swapped = { ...first, senderPublicKey: second.senderPublicKey };
+  await assert.rejects(open(to, swapped), { code: "envelope_rejected" });
+});
+
 test("um envelope falso não gasta a geração", async () => {
   const [vector] = valid;
   const to = await receiver(vector);

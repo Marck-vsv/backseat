@@ -56,7 +56,9 @@ pub struct Person {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct ReceivedEnvelope {
+    /// Filled by the server from the session, never by who sent it.
     pub from: Uuid,
+    /// Key pair of one transmission. It is not the `public_key` of the person.
     pub sender_key: String,
     pub envelope: String,
 }

@@ -25,9 +25,9 @@ function uint32(value) {
   return bytes;
 }
 
-function vector(name, { room, sender, recipient, generation }) {
+function vector(name, { room, sender, recipient, generation }, device = name) {
   const from = keyPair(`${name} remetente`);
-  const to = keyPair(`${name} destinatário`);
+  const to = keyPair(`${device} destinatário`);
   const sharedSecret = from.computeSecret(to.getPublicKey());
   const salt = Buffer.concat([from.getPublicKey(), to.getPublicKey()]);
   const context = Buffer.concat(
@@ -60,6 +60,7 @@ const valid = [
   vector("simples", { room: "sala-1", sender: "ana", recipient: "bia", generation: 1 }),
   vector("acentos e geração máxima", { room: "sala-ç", sender: "joão", recipient: "zoë 🎮", generation: 0xffffffff }),
   vector("campos vazios", { room: "", sender: "", recipient: "", generation: 256 }),
+  vector("outra chave de envio", { room: "sala-1", sender: "ana", recipient: "bia", generation: 1 }, "simples"),
 ];
 
 const [base] = valid;

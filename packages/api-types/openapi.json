@@ -352,10 +352,12 @@
           },
           "from": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Filled by the server from the session, never by who sent it."
           },
           "sender_key": {
-            "type": "string"
+            "type": "string",
+            "description": "Key pair of one transmission. It is not the `public_key` of the person."
           }
         }
       },
