@@ -2,12 +2,12 @@
 
 Transmita a tela e o som para um grupo de amigos, cifrados de ponta a ponta. A voz continua no Discord.
 
-> Em construção. O app para Windows, a página para assistir e o servidor de salas funcionam em desenvolvimento. Nada foi publicado, e ainda não há instalador.
+> Em construção. O app para Windows, a página para assistir e o servidor de salas funcionam em desenvolvimento. O servidor já roda em contêineres, mas nada foi publicado, e ainda não há instalador.
 
 - [Rodar no seu PC](#rodar-no-seu-pc)
 - [Arquitetura](#arquitetura): as partes e como elas conversam
 - [Criptografia](#criptografia): as chaves, os envelopes e o que o servidor consegue ver
-- [Servidor](#servidor): o que um reinício perde, custo e métricas
+- [Servidor](#servidor): publicar, copiar os dados, o que um reinício perde, custo e métricas
 - [Captura no Windows](#captura-no-windows): o que foi medido em tela e som
 - [Desenvolvimento](#desenvolvimento): testar, mudar a API e convenções
 - [Rotas e mensagens da API](packages/api-types/openapi.json), geradas do código
@@ -101,10 +101,11 @@ Quando alguém sai, quem transmite cria outra chave de mídia e a envia só a qu
 | `crates/capture` | Captura o som por programa e a tela, e codifica na GPU | Funciona |
 | `crates/e2ee` | Fecha e abre envelopes no Rust | Funciona |
 | `crates/api-types` | Contrato da API, fonte dos tipos | Funciona |
+| `infra` | O servidor em contêineres: proxy, API, LiveKit, banco e backup | Testado no PC, não publicado |
 | `shared/testdata` | Vetores que conferem Rust e web | |
 | `prototypes` | Medem `crates/capture` com tons e imagens de teste, fora do workspace | Ferramentas de teste |
 
-Ainda não existem: o instalador, o deploy e o painel.
+Ainda não existem: o instalador, as métricas e o painel.
 
 ### Regras que atravessam o código
 
@@ -175,9 +176,60 @@ Um **servidor adulterado** pode trocar chaves públicas e ler a mídia sem ningu
 
 ## Servidor
 
+Tudo roda em uma máquina só, descrito em `infra/compose.yml`:
+
+| Contêiner | O que faz | Aberto para a internet |
+| --- | --- | --- |
+| `web` | Caddy: HTTPS, a página, e o repasse para a API e o LiveKit | 80 e 443 TCP |
+| `livekit` | Mídia e TURN | 7881 TCP, 7882 UDP e 443 UDP |
+| `api` | Salas, presença e envelopes | |
+| `postgres` | Banco | |
+| `backup` | Uma cópia do banco por dia, guardada por uma semana | |
+
+- **O TURN atende redes que bloqueiam quase tudo.** Ele usa a porta 443, em UDP e em TLS. A de TLS é a mesma da página, e o Caddy separa as duas pelo nome `turn.`.
+- **O Caddy é o único proxy.** A API confia no endereço que ele informa para limitar tentativas. Outro proxy na frente, como o da Cloudflare, faria todos parecerem a mesma pessoa.
+- **Não há registro de acessos.** Os erros saem sem o endereço da página, que contém o código da sala, e sem os tokens. O LiveKit registra o IP de quem conecta.
+- **A administração do LiveKit não é exposta.** O proxy só repassa `/rtc`.
+
+### Publicar
+
+Precisa de uma máquina Linux com Docker e IPv4 público, ARM64 ou AMD64, e de um domínio.
+
+Uma vez:
+
+1. No DNS, aponte o domínio e o `turn.` dele para a máquina, só com registros A. Com IPv6, o Docker pode esconder o endereço de quem conecta, e o limite de tentativas passaria a valer para todos juntos.
+2. No firewall do provedor, abra as portas da tabela acima. O SSH deve aceitar só chave.
+3. No PC, copie `infra/.env.example` para `.env`, na mesma pasta, e preencha. Guarde uma cópia: ele fica fora do git.
+4. No PC, crie o atalho para o Docker da máquina: `docker context create backseat --docker host=ssh://USUARIO@IP`.
+
+Sempre:
+
+```sh
+docker --context backseat compose -f infra/compose.yml up -d --build --wait
+```
+
+O código vai do PC para a máquina e compila lá. A versão antiga continua no ar enquanto isso, e depois só troca o que mudou. Trocar a API ou o `web` derruba as conexões por alguns segundos. Para voltar atrás, abra o commit anterior e repita o comando.
+
+O app precisa ser compilado com o endereço: `VITE_SERVER=https://DOMINIO`.
+
+### Copiar e restaurar o banco
+
+As cópias diárias ficam na própria máquina. Para trazê-las ao PC:
+
+```sh
+docker --context backseat compose -f infra/compose.yml cp backup:/backups ./backups
+```
+
+Para restaurar uma:
+
+```sh
+docker --context backseat compose -f infra/compose.yml exec backup pg_restore --clean --if-exists -d backseat /backups/ARQUIVO.dump
+docker --context backseat compose -f infra/compose.yml restart api
+```
+
 ### Premissa: existe um só processo da API
 
-As pessoas, as sessões e os envelopes ficam na memória (`services/api/src/rooms.rs`). Rodar duas cópias da API ao mesmo tempo **não funciona**: pessoas da mesma sala cairiam em cópias diferentes e não se veriam. O deploy precisa parar a antiga antes de ligar a nova.
+As pessoas, as sessões e os envelopes ficam na memória (`services/api/src/rooms.rs`). Rodar duas cópias da API ao mesmo tempo **não funciona**: pessoas da mesma sala cairiam em cópias diferentes e não se veriam. O Compose para a antiga antes de ligar a nova.
 
 O banco guarda só o identificador, o código e as datas de cada sala.
 
@@ -204,7 +256,7 @@ Medido em 30/12/2026 neste PC, sem otimização de compilação, com 100 salas c
 
 O vídeo não passa por aqui. Só vale dividir o estado se a espera pelo mutex aparecer nas métricas. O primeiro passo seria assinar os tokens fora dele, que é quase todo o custo de conectar.
 
-### Métricas a criar com o deploy
+### Métricas a criar
 
 Sem pessoa nem sala como label.
 
@@ -264,11 +316,15 @@ Falta uma reserva para PC sem codificador na GPU.
 | `npm run check` | Tipos e este README | |
 | `npm test` | Sessão, chaves, volume e textos | |
 | `npm run build` e `npm run e2e` | Vídeo e som reais no Chrome | Windows, banco, LiveKit e o `video-probe` compilado com `--release` |
+| `npm run e2e:server` | A página e o servidor de verdade: TURN, limites, logs, reinício e backup | Windows, Docker e o `video-probe` compilado com `--release` |
+| `npm run e2e:server -- app` | O app contra o servidor de verdade, por HTTPS | O mesmo, mais o `audio-probe` compilado com `--release` |
 | `npm run build` e `npm run e2e:app` | O app de verdade: transmitir, pausar, trocar de fonte e não devolver o som dos amigos | O mesmo, mais o `audio-probe` compilado com `--release` |
 
 Por enquanto não há verificação automática no GitHub: rode a tabela, `cargo fmt --check` e `cargo clippy --workspace --all-targets -- -D warnings` antes de cada envio.
 
 O `e2e:app` mostra a sua tela em uma sala local, toma o foco por um instante e toca um tom baixo.
+
+O `e2e:server` monta os contêineres de `infra`, usa as portas 443, 7881, 7882, 8090 e 8443 do PC e apaga tudo no fim. `DOCKER_CONTEXT` escolhe o Docker.
 
 Se o `e2e` falhar por poucos quadros, a placa pode estar ocupada. `E2E_GPU=NVIDIA` escolhe outra para codificar. O motivo está em [captura](#intel-ocupada-perde-quadros).
 
