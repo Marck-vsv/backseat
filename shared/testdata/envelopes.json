@@ -1,0 +1,183 @@
+{
+  "valid": [
+    {
+      "name": "simples",
+      "room": "sala-1",
+      "sender": "ana",
+      "recipient": "bia",
+      "generation": 1,
+      "senderPrivateKey": "b94f5b5d628c5ec1927dbc1da72744317751bfc0befe0f035ce4606b9c43e773",
+      "senderPublicKey": "04f625a4fda3567a9156b0a53d4960ed749af31f74512b00f71c576a1a89d2fd018b4629266f6a619ea745a3b2e8b857c154d276009e3194578fb17491bda93532",
+      "recipientPrivateKey": "b9a05887e4a35dde34be06df12ea2f768a6e12151b28b1241ce993d8d7f04291",
+      "recipientPublicKey": "0490776e838d63ea5d3dc6336f167e53a099a8a97fb284d3d420877a142307642ba609d59a964a60f84003c80a61b3585a33d2f86056c33e897a241d195b691863",
+      "mediaKey": "beda13943d7c18bb0d64ac478a56b71eef1631333fb82ceba43315c2d87a55da",
+      "nonce": "d327b75a55e07daf0075b7c3",
+      "sharedSecret": "9c609761689417256c2be1ce057636435e24058a0454d79245bf63a4aef29664",
+      "salt": "04f625a4fda3567a9156b0a53d4960ed749af31f74512b00f71c576a1a89d2fd018b4629266f6a619ea745a3b2e8b857c154d276009e3194578fb17491bda935320490776e838d63ea5d3dc6336f167e53a099a8a97fb284d3d420877a142307642ba609d59a964a60f84003c80a61b3585a33d2f86056c33e897a241d195b691863",
+      "info": "00000001010000000673616c612d3100000003616e61000000036269610000000400000001",
+      "aad": "00000001010000000673616c612d3100000003616e61000000036269610000000400000001",
+      "envelopeKey": "a59b185ee3e0e00216dc615185297e79ce44df4841187c2334879b2e0969878e",
+      "envelope": "0100000001d327b75a55e07daf0075b7c3e78e1c1204f72bb2c103c8cc8cd94092473dcb7580ef773e2fbefe86139dc52387662c909900c5456e7c42d098b37518"
+    },
+    {
+      "name": "acentos e geração máxima",
+      "room": "sala-ç",
+      "sender": "joão",
+      "recipient": "zoë 🎮",
+      "generation": 4294967295,
+      "senderPrivateKey": "b30010b333cce5dc335e40cf165ab91fad7529c216549ce7c5fa1f0e92bd9774",
+      "senderPublicKey": "0441c7c6758a87afabdf91f8debce0c09d7b1e8b47d88b6b9449803657552ee3fb77588d8c0ba8e5331db6e60535c49e6456736a230b24504dbdeccecda56f358d",
+      "recipientPrivateKey": "1e4c8dade0c4405ed0d46a2d1b5a92381637333b4123af6fe564f88f68410690",
+      "recipientPublicKey": "0478d43d2d0f906184458af2ea37074c31ccc2728cf9f80e9729d134f6437e5646972a75483b530bac92d019da7f12b106c048a9171932d0c01eb345bcc8f1d83b",
+      "mediaKey": "9c31606738cc0cc08415b52dd4f15cf916cc800996269185fdb053c1d568d034",
+      "nonce": "7fa71f3defff061bb43ecdd4",
+      "sharedSecret": "a62a463fdc92bd34b4f524cce3dba8fb0c84eab312866e0de03ecf0c74a6ead0",
+      "salt": "0441c7c6758a87afabdf91f8debce0c09d7b1e8b47d88b6b9449803657552ee3fb77588d8c0ba8e5331db6e60535c49e6456736a230b24504dbdeccecda56f358d0478d43d2d0f906184458af2ea37074c31ccc2728cf9f80e9729d134f6437e5646972a75483b530bac92d019da7f12b106c048a9171932d0c01eb345bcc8f1d83b",
+      "info": "00000001010000000773616c612dc3a7000000056a6fc3a36f000000097a6fc3ab20f09f8eae00000004ffffffff",
+      "aad": "00000001010000000773616c612dc3a7000000056a6fc3a36f000000097a6fc3ab20f09f8eae00000004ffffffff",
+      "envelopeKey": "09ccf0ca58a6f61ff56789b3d62809edefa9ae13d3b265f89889b4e54a4b5f1a",
+      "envelope": "01ffffffff7fa71f3defff061bb43ecdd488274ef21c6fd1125bec193b375a7bd4e0435a0bf128a21e634b498b1c12ab2569505706ae0ecc4c0ddaf63ea02aabf5"
+    },
+    {
+      "name": "campos vazios",
+      "room": "",
+      "sender": "",
+      "recipient": "",
+      "generation": 256,
+      "senderPrivateKey": "8c3f30a4e71e8cdcba607f8ba22f81b69f95d45e5ffc34047d0f4021d1f69733",
+      "senderPublicKey": "04edf8e1317ed3bf7556edfa5dc9b9e176d6bf1e2969fff83aeadbad73e6d7d6db547422e5d1c9faf7f085caa92f16841cd0c0d6840e0aeb4adedfa1dbe53046bf",
+      "recipientPrivateKey": "ce7ee978881236b2f4c4f84d3c3f7b4395244f8af5016949ef10b6f4438fe18e",
+      "recipientPublicKey": "0437122a913836f3144d2275d9a6f6ea9bc90bf14dc28e746a1bc72a6f1ece47f9f9e1d3e990af3f4899f7f1575cf70809b9044a4617802ec5b9dda14f31e872fd",
+      "mediaKey": "cf325f2389741055b1186828a80fcd07a3da2538e4961edffcfbdc461f0c306f",
+      "nonce": "624a47a90ed11f0169f7ee13",
+      "sharedSecret": "5f4325339380a07b4211ff0721fb8abd0af138b5c203b7cff43d2f4e02d2022c",
+      "salt": "04edf8e1317ed3bf7556edfa5dc9b9e176d6bf1e2969fff83aeadbad73e6d7d6db547422e5d1c9faf7f085caa92f16841cd0c0d6840e0aeb4adedfa1dbe53046bf0437122a913836f3144d2275d9a6f6ea9bc90bf14dc28e746a1bc72a6f1ece47f9f9e1d3e990af3f4899f7f1575cf70809b9044a4617802ec5b9dda14f31e872fd",
+      "info": "00000001010000000000000000000000000000000400000100",
+      "aad": "00000001010000000000000000000000000000000400000100",
+      "envelopeKey": "e59d8aa1995865926a67bc5eac658f3ab8ece12686bd405c342b87c6cf3a4470",
+      "envelope": "0100000100624a47a90ed11f0169f7ee135b3f3cddb0daa55d8f82fae1679087ebbe83ca8bf2d87928278ef5efac5904feeb9be2b2515c03cc4d4f8c7b10d64580"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "outra sala",
+      "changes": {
+        "room": "sala-2"
+      },
+      "error": "envelope_rejected"
+    },
+    {
+      "name": "outro remetente",
+      "changes": {
+        "sender": "caio"
+      },
+      "error": "envelope_rejected"
+    },
+    {
+      "name": "outro destinatário",
+      "changes": {
+        "recipient": "caio"
+      },
+      "error": "envelope_rejected"
+    },
+    {
+      "name": "letra que muda de campo",
+      "changes": {
+        "room": "sala-1a",
+        "sender": "na"
+      },
+      "error": "envelope_rejected"
+    },
+    {
+      "name": "chave pública de outro remetente",
+      "changes": {
+        "senderPublicKey": "0441c7c6758a87afabdf91f8debce0c09d7b1e8b47d88b6b9449803657552ee3fb77588d8c0ba8e5331db6e60535c49e6456736a230b24504dbdeccecda56f358d"
+      },
+      "error": "envelope_rejected"
+    },
+    {
+      "name": "geração alterada",
+      "changes": {
+        "envelope": "0100000000d327b75a55e07daf0075b7c3e78e1c1204f72bb2c103c8cc8cd94092473dcb7580ef773e2fbefe86139dc52387662c909900c5456e7c42d098b37518"
+      },
+      "error": "envelope_rejected"
+    },
+    {
+      "name": "nonce alterado",
+      "changes": {
+        "envelope": "0100000001d227b75a55e07daf0075b7c3e78e1c1204f72bb2c103c8cc8cd94092473dcb7580ef773e2fbefe86139dc52387662c909900c5456e7c42d098b37518"
+      },
+      "error": "envelope_rejected"
+    },
+    {
+      "name": "chave cifrada alterada",
+      "changes": {
+        "envelope": "0100000001d327b75a55e07daf0075b7c3e68e1c1204f72bb2c103c8cc8cd94092473dcb7580ef773e2fbefe86139dc52387662c909900c5456e7c42d098b37518"
+      },
+      "error": "envelope_rejected"
+    },
+    {
+      "name": "etiqueta alterada",
+      "changes": {
+        "envelope": "0100000001d327b75a55e07daf0075b7c3e78e1c1204f72bb2c103c8cc8cd94092473dcb7580ef773e2fbefe86139dc52387662c909900c5456e7c42d098b37519"
+      },
+      "error": "envelope_rejected"
+    },
+    {
+      "name": "versão desconhecida",
+      "changes": {
+        "envelope": "0200000001d327b75a55e07daf0075b7c3e78e1c1204f72bb2c103c8cc8cd94092473dcb7580ef773e2fbefe86139dc52387662c909900c5456e7c42d098b37518"
+      },
+      "error": "envelope_unsupported"
+    },
+    {
+      "name": "envelope vazio",
+      "changes": {
+        "envelope": ""
+      },
+      "error": "envelope_malformed"
+    },
+    {
+      "name": "envelope cortado",
+      "changes": {
+        "envelope": "0100000001d327b75a55e07daf0075b7c3e78e1c1204f72bb2c103c8cc8cd94092473dcb7580ef773e2fbefe86139dc52387662c909900c5456e7c42d098b375"
+      },
+      "error": "envelope_malformed"
+    },
+    {
+      "name": "envelope com byte a mais",
+      "changes": {
+        "envelope": "0100000001d327b75a55e07daf0075b7c3e78e1c1204f72bb2c103c8cc8cd94092473dcb7580ef773e2fbefe86139dc52387662c909900c5456e7c42d098b3751800"
+      },
+      "error": "envelope_malformed"
+    },
+    {
+      "name": "ponto fora da curva",
+      "changes": {
+        "senderPublicKey": "04f625a4fda3567a9156b0a53d4960ed749af31f74512b00f71c576a1a89d2fd018b4629266f6a619ea745a3b2e8b857c154d276009e3194578fb17491bda93533"
+      },
+      "error": "public_key_invalid"
+    },
+    {
+      "name": "ponto comprimido",
+      "changes": {
+        "senderPublicKey": "02f625a4fda3567a9156b0a53d4960ed749af31f74512b00f71c576a1a89d2fd01"
+      },
+      "error": "public_key_invalid"
+    },
+    {
+      "name": "ponto híbrido",
+      "changes": {
+        "senderPublicKey": "06f625a4fda3567a9156b0a53d4960ed749af31f74512b00f71c576a1a89d2fd018b4629266f6a619ea745a3b2e8b857c154d276009e3194578fb17491bda93532"
+      },
+      "error": "public_key_invalid"
+    },
+    {
+      "name": "ponto no infinito",
+      "changes": {
+        "senderPublicKey": "00"
+      },
+      "error": "public_key_invalid"
+    }
+  ]
+}
