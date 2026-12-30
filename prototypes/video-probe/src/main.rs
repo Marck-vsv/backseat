@@ -1,0 +1,326 @@
+//! Protótipo 0.0, Parte B: 1080p a 60 fps codificado na GPU e publicado no LiveKit.
+
+mod browser;
+mod encoder;
+mod gpu;
+mod h264;
+mod job;
+mod publish;
+mod server;
+mod source;
+mod transmit;
+mod viewer;
+
+use std::path::PathBuf;
+use std::process::{Command, ExitCode};
+use std::time::Duration;
+
+use clap::{Parser, Subcommand, ValueEnum};
+use windows::Win32::Media::MediaFoundation::{MF_VERSION, MFSTARTUP_FULL, MFStartup};
+use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
+use windows::Win32::UI::HiDpi::{
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
+};
+
+use browser::Browser;
+use encoder::Settings;
+use gpu::{Adapter, Size};
+use transmit::{Input, Report, Session};
+use viewer::Role;
+
+/// Em notebooks com duas placas, o driver da NVIDIA só libera o codificador para
+/// programas que exportam este símbolo. Sem ele, abrir o codificador dá 0x8000FFFF.
+#[unsafe(no_mangle)]
+#[used]
+#[allow(non_upper_case_globals)]
+pub static NvOptimusEnablement: u32 = 1;
+
+const MIN_FPS: f64 = 55.0;
+
+type Result<T> = std::result::Result<T, String>;
+
+#[derive(Parser)]
+#[command(
+    version,
+    about = "Protótipo que transmite a tela pelo LiveKit usando a GPU"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command_,
+}
+
+#[derive(Subcommand)]
+enum Command_ {
+    /// Mostra os monitores e as placas que codificam H.264
+    Listar,
+    /// Transmite um monitor para uma página neste PC e mede o resultado
+    Transmitir {
+        #[arg(long, default_value_t = 300, value_parser = clap::value_parser!(u64).range(5..))]
+        segundos: u64,
+        /// Número mostrado por `listar`
+        #[arg(long, default_value_t = 1)]
+        monitor: usize,
+        /// Parte do nome da placa que vai codificar, como `intel`
+        #[arg(long)]
+        placa: Option<String>,
+        #[arg(long, value_enum, default_value = "1080p60")]
+        qualidade: Quality,
+        /// Não abre o navegador sozinho
+        #[arg(long)]
+        sem_navegador: bool,
+        #[arg(long, default_value_os_t = server::default_path())]
+        servidor: PathBuf,
+    },
+    /// Confere vídeo, cores e criptografia em cada placa, com uma imagem de teste
+    Autoteste {
+        /// Testa só a placa com este nome, como `intel`
+        #[arg(long)]
+        placa: Option<String>,
+        #[arg(long, default_value_t = 15, value_parser = clap::value_parser!(u64).range(5..))]
+        segundos: u64,
+        #[arg(long, default_value_os_t = server::default_path())]
+        servidor: PathBuf,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Quality {
+    #[value(name = "720p60")]
+    Hd60,
+    #[value(name = "1080p30")]
+    FullHd30,
+    #[value(name = "1080p60")]
+    FullHd60,
+}
+
+impl Quality {
+    fn settings(self) -> Settings {
+        let (width, height, frame_rate, megabits) = match self {
+            Self::Hd60 => (1280, 720, 60, 3),
+            Self::FullHd30 => (1920, 1080, 30, 4),
+            Self::FullHd60 => (1920, 1080, 60, 6),
+        };
+        Settings {
+            size: Size { width, height },
+            frame_rate,
+            bitrate: megabits * 1_000_000,
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let result = start_windows().and_then(|()| match cli.command {
+        Command_::Listar => list(),
+        Command_::Transmitir {
+            segundos,
+            monitor,
+            placa,
+            qualidade,
+            sem_navegador,
+            servidor,
+        } => {
+            let session = Session::start(&servidor)?;
+            let duration = Duration::from_secs(segundos);
+            transmit_screen(
+                &session,
+                monitor,
+                placa,
+                qualidade,
+                !sem_navegador,
+                duration,
+            )
+        }
+        Command_::Autoteste {
+            placa,
+            segundos,
+            servidor,
+        } => selftest(&servidor, placa, Duration::from_secs(segundos)),
+    });
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("erro: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn start_windows() -> Result<()> {
+    unsafe {
+        // Sem isto, o Windows informa o tamanho do monitor já dividido pela escala.
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+            .and_then(|()| RoInitialize(RO_INIT_MULTITHREADED))
+            .and_then(|()| MFStartup(MF_VERSION, MFSTARTUP_FULL))
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// Placas que codificam, sem repetir a que aparece de novo por um monitor virtual.
+fn encoding_adapters() -> Result<Vec<Adapter>> {
+    let mut found: Vec<Adapter> = Vec::new();
+    for adapter in gpu::adapters().map_err(|e| e.to_string())? {
+        let encodes = encoder::available(&adapter).is_ok_and(|list| !list.is_empty());
+        if encodes && found.iter().all(|other| other.name != adapter.name) {
+            found.push(adapter);
+        }
+    }
+    Ok(found)
+}
+
+fn list() -> Result<()> {
+    println!("Monitores:");
+    for (index, monitor) in gpu::monitors()
+        .map_err(|e| e.to_string())?
+        .iter()
+        .enumerate()
+    {
+        let Size { width, height } = monitor.size;
+        println!("  {}. {} ({width}x{height})", index + 1, monitor.name);
+    }
+    println!("Placas que codificam H.264:");
+    for adapter in encoding_adapters()? {
+        println!("  {}", adapter.name);
+    }
+    Ok(())
+}
+
+fn transmit_screen(
+    session: &Session,
+    monitor: usize,
+    adapter: Option<String>,
+    quality: Quality,
+    open_browser: bool,
+    duration: Duration,
+) -> Result<()> {
+    let monitors = gpu::monitors().map_err(|e| e.to_string())?;
+    let monitor = monitor
+        .checked_sub(1)
+        .and_then(|index| monitors.get(index))
+        .ok_or("esse monitor não existe, veja os números em `listar`")?;
+    let wanted = adapter.unwrap_or_default().to_lowercase();
+    let adapter = encoding_adapters()?
+        .into_iter()
+        .find(|adapter| adapter.name.to_lowercase().contains(&wanted))
+        .ok_or("nenhuma placa com esse nome codifica H.264")?;
+
+    println!("VOCÊ ESTÁ TRANSMITINDO {} só para este PC.", monitor.name);
+    println!("Assista em {}", Role::Viewer.url());
+    if open_browser {
+        let _ = Command::new("explorer").arg(Role::Viewer.url()).spawn();
+    }
+    let report = transmit::run(
+        session,
+        &adapter,
+        Input::Screen(monitor),
+        quality.settings(),
+        duration,
+        |line| println!("  {line}"),
+    )?;
+    show(&report);
+    Ok(())
+}
+
+fn show(report: &Report) {
+    let (freezes, frozen) = report.freezes();
+    let last = report.viewer.last().cloned().unwrap_or_default();
+    println!("  codificador: {}", report.encoder);
+    println!(
+        "  imagens novas da captura: {:.1} por segundo",
+        report.captured_fps
+    );
+    println!(
+        "  enviados: {:.1} fps, {:.1} Mbps",
+        report.encoded_fps, report.megabits
+    );
+    println!(
+        "  no navegador: {:.1} fps em média, {:.1} no pior segundo, {}x{} ({})",
+        report.viewer_fps(),
+        report.worst_viewer_fps(),
+        last.width,
+        last.height,
+        last.decoder
+    );
+    println!("  travadas: {freezes} ({frozen:.1} s)");
+    println!(
+        "  pulados: {}, recusados pelo SDK: {}",
+        report.skipped, report.refused
+    );
+    println!("  processador: {:.1}%", report.cpu);
+}
+
+fn selftest(server: &std::path::Path, only: Option<String>, duration: Duration) -> Result<()> {
+    let only = only.unwrap_or_default().to_lowercase();
+    let session = Session::start(server)?;
+    let mut passed = true;
+    for adapter in encoding_adapters()? {
+        if !adapter.name.to_lowercase().contains(&only) {
+            continue;
+        }
+        println!("\n{}", adapter.name);
+        let _viewer = Browser::open(Role::Viewer)?;
+        let _intruder = Browser::open(Role::Intruder)?;
+        let result = transmit::run(
+            &session,
+            &adapter,
+            Input::Pattern,
+            Quality::FullHd60.settings(),
+            duration,
+            |line| println!("  {line}"),
+        );
+        match result {
+            Ok(report) => {
+                show(&report);
+                for (ok, text) in checks(&report) {
+                    println!("  {} {text}", if ok { "OK   " } else { "FALHA" });
+                    passed &= ok;
+                }
+            }
+            Err(error) => {
+                println!("  FALHA {error}");
+                passed = false;
+            }
+        }
+    }
+    println!("\n{}", if passed { "PASSOU" } else { "FALHOU" });
+    passed.then_some(()).ok_or("o autoteste não passou".into())
+}
+
+/// Cores do padrão de teste, na ordem em que a página as mede.
+const PATTERN_COLORS: [[u8; 3]; 4] = [[204, 0, 0], [0, 204, 0], [0, 0, 204], [128, 128, 128]];
+const COLOR_TOLERANCE: u8 = 12;
+
+fn checks(report: &Report) -> Vec<(bool, String)> {
+    let last = report.viewer.last().cloned().unwrap_or_default();
+    let intruder = report.intruder.last().cloned().unwrap_or_default();
+    let fps = report.viewer_fps();
+    let colors_match = last.colors.len() == PATTERN_COLORS.len()
+        && last
+            .colors
+            .iter()
+            .flatten()
+            .zip(PATTERN_COLORS.iter().flatten())
+            .all(|(seen, sent)| seen.abs_diff(*sent) <= COLOR_TOLERANCE);
+    vec![
+        (
+            fps >= MIN_FPS,
+            format!("{fps:.1} fps no navegador (mínimo {MIN_FPS})"),
+        ),
+        (
+            report.freezes().0 == 0,
+            format!("{} travadas", report.freezes().0),
+        ),
+        (
+            (last.width, last.height) == (1920, 1080),
+            format!("imagem em {}x{}", last.width, last.height),
+        ),
+        (colors_match, format!("cores recebidas: {:?}", last.colors)),
+        (
+            intruder.bytes > 0 && intruder.decoded == 0,
+            format!(
+                "com a chave errada: {} bytes recebidos, {} quadros vistos",
+                intruder.bytes, intruder.decoded
+            ),
+        ),
+    ]
+}

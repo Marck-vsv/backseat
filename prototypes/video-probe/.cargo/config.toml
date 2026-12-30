@@ -1,0 +1,8 @@
+# A libwebrtc do LiveKit para Windows é compilada com o runtime C estático.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# Os cabeçalhos da libwebrtc passam do limite de 260 caracteres do compilador C++
+# se a pasta de saída ficar aqui dentro.
+[build]
+target-dir = "../../target"

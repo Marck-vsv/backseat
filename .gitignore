@@ -3,3 +3,8 @@ target/
 
 # Acompanhamento local, fora do repositório
 /STATUS.md
+
+# Ferramentas e pacotes baixados
+node_modules/
+.tools/
+*.h264
