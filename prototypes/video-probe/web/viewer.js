@@ -1,5 +1,6 @@
 import {
   BaseKeyProvider,
+  DisconnectReason,
   Room,
   RoomEvent,
   createKeyMaterialFromBuffer,
@@ -34,6 +35,9 @@ function sampleColors() {
 async function report(track) {
   const stats = { time: performance.now(), errors: [...errors] };
   const all = track ? await track.getRTCStatsReport() : undefined;
+  if (left) {
+    return;
+  }
   for (const item of all?.values() ?? []) {
     if (item.type === "inbound-rtp") {
       Object.assign(stats, {
@@ -62,7 +66,26 @@ async function report(track) {
   status.textContent = stats.decoded
     ? `${stats.width}x${stats.height}, ${stats.decoded} quadros, ${stats.freezes} travadas`
     : `Sem imagem. ${stats.errors.join(" ")}`;
-  await fetch(`/stats${location.search}`, { method: "POST", body: JSON.stringify(stats) });
+  const body = JSON.stringify(stats);
+  await fetch(`/stats${location.search}`, { method: "POST", body }).catch(() =>
+    // O probe fechou. Sem sair da sala, esta aba entraria sozinha na próxima
+    // transmissão, com a chave antiga, e derrubaria a aba nova.
+    leave("A transmissão terminou. Pode fechar esta aba."),
+  );
+}
+
+let timer;
+let left = false;
+
+/** Encerra esta aba de vez. Só o primeiro motivo aparece. */
+function leave(message) {
+  if (left) {
+    return;
+  }
+  left = true;
+  clearInterval(timer);
+  status.textContent = message;
+  room.disconnect();
 }
 
 const config = await (await fetch(`/config${location.search}`)).json();
@@ -79,7 +102,16 @@ room.on(RoomEvent.TrackSubscribed, (track) => {
   track.attach(video);
 });
 room.on(RoomEvent.EncryptionError, (error) => errors.add(error.message));
+room.on(RoomEvent.Disconnected, (reason) =>
+  leave(
+    reason === DisconnectReason.DUPLICATE_IDENTITY
+      ? "A transmissão foi aberta em outra aba. Pode fechar esta."
+      : "A conexão caiu. Recarregue a página.",
+  ),
+);
 await keys.setKey(config.publisher, config.key);
 await room.setE2EEEnabled(true);
 await room.connect(config.url, config.token);
-setInterval(() => report(current).catch((error) => errors.add(String(error))), 1000);
+if (!left) {
+  timer = setInterval(() => report(current).catch((error) => errors.add(String(error))), 1000);
+}
