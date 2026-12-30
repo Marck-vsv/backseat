@@ -1,5 +1,6 @@
 //! Placas de vídeo, monitores e conversão da imagem, tudo sem sair da GPU.
 
+use windows::Win32::Devices::Display::*;
 use windows::Win32::Foundation::{HMODULE, LUID, RECT};
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_UNKNOWN;
 use windows::Win32::Graphics::Direct3D11::*;
@@ -26,6 +27,8 @@ pub struct Monitor {
     pub handle: HMONITOR,
     pub name: String,
     pub size: Size,
+    /// Placa que alimenta o monitor, se o Windows informar.
+    pub adapter: Option<LUID>,
 }
 
 fn text(utf16: &[u16]) -> String {
@@ -50,8 +53,50 @@ pub fn adapters() -> Result<Vec<Adapter>> {
     Ok(found)
 }
 
+/// Nome de cada monitor ligado e a placa que o alimenta.
+///
+/// Em notebooks com duas placas, o DXGI diz que o monitor é da placa dedicada, por
+/// causa do `NvOptimusEnablement`, mesmo quando quem o alimenta é a integrada.
+fn connections() -> Result<Vec<(String, LUID)>> {
+    let (mut path_count, mut mode_count) = (0, 0);
+    let (mut paths, mut modes);
+    unsafe {
+        GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count)
+            .ok()?;
+        paths = vec![DISPLAYCONFIG_PATH_INFO::default(); path_count as usize];
+        modes = vec![DISPLAYCONFIG_MODE_INFO::default(); mode_count as usize];
+        QueryDisplayConfig(
+            QDC_ONLY_ACTIVE_PATHS,
+            &mut path_count,
+            paths.as_mut_ptr(),
+            &mut mode_count,
+            modes.as_mut_ptr(),
+            None,
+        )
+        .ok()?;
+    }
+    let mut found = Vec::new();
+    for path in &paths[..path_count as usize] {
+        let mut source = DISPLAYCONFIG_SOURCE_DEVICE_NAME {
+            header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                r#type: DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+                size: size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32,
+                adapterId: path.sourceInfo.adapterId,
+                id: path.sourceInfo.id,
+            },
+            ..Default::default()
+        };
+        if unsafe { DisplayConfigGetDeviceInfo(&mut source.header) } == 0 {
+            found.push((text(&source.viewGdiDeviceName), path.sourceInfo.adapterId));
+        }
+    }
+    Ok(found)
+}
+
 pub fn monitors() -> Result<Vec<Monitor>> {
     let mut found = Vec::new();
+    // Só serve para escolher a placa padrão: sem isto, tudo ainda funciona.
+    let connections = connections().unwrap_or_default();
     for adapter in adapters()? {
         for index in 0.. {
             let Ok(output) = (unsafe { adapter.handle.EnumOutputs(index) }) else {
@@ -59,9 +104,12 @@ pub fn monitors() -> Result<Vec<Monitor>> {
             };
             let description = unsafe { output.GetDesc()? };
             let area = description.DesktopCoordinates;
+            let name = text(&description.DeviceName);
+            let connection = connections.iter().find(|(monitor, _)| *monitor == name);
             found.push(Monitor {
                 handle: description.Monitor,
-                name: text(&description.DeviceName),
+                adapter: connection.map(|(_, adapter)| *adapter),
+                name,
                 size: Size {
                     width: (area.right - area.left) as u32,
                     height: (area.bottom - area.top) as u32,

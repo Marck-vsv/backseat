@@ -26,7 +26,7 @@ use browser::Browser;
 use encoder::Settings;
 use gpu::{Adapter, Size};
 use transmit::{Input, Report, Session};
-use viewer::Role;
+use viewer::{Role, Stats};
 
 /// Em notebooks com duas placas, o driver da NVIDIA só libera o codificador para
 /// programas que exportam este símbolo. Sem ele, abrir o codificador dá 0x8000FFFF.
@@ -36,6 +36,7 @@ use viewer::Role;
 pub static NvOptimusEnablement: u32 = 1;
 
 const MIN_FPS: f64 = 55.0;
+const INTRUDER_TIME: Duration = Duration::from_secs(5);
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -60,7 +61,8 @@ enum Command_ {
         /// Número mostrado por `listar`
         #[arg(long, default_value_t = 1)]
         monitor: usize,
-        /// Parte do nome da placa que vai codificar, como `intel`
+        /// Parte do nome da placa que vai codificar, como `intel`. Sem isto, é a que
+        /// alimenta o monitor, para a imagem não ser copiada entre placas
         #[arg(long)]
         placa: Option<String>,
         #[arg(long, value_enum, default_value = "1080p60")]
@@ -199,9 +201,12 @@ fn transmit_screen(
         .and_then(|index| monitors.get(index))
         .ok_or("esse monitor não existe, veja os números em `listar`")?;
     let wanted = adapter.unwrap_or_default().to_lowercase();
-    let adapter = encoding_adapters()?
-        .into_iter()
-        .find(|adapter| adapter.name.to_lowercase().contains(&wanted))
+    let mut adapters = encoding_adapters()?;
+    adapters.retain(|adapter| adapter.name.to_lowercase().contains(&wanted));
+    let adapter = adapters
+        .iter()
+        .find(|adapter| Some(adapter.luid) == monitor.adapter)
+        .or(adapters.first())
         .ok_or("nenhuma placa com esse nome codifica H.264")?;
 
     println!("VOCÊ ESTÁ TRANSMITINDO {} só para este PC.", monitor.name);
@@ -211,7 +216,7 @@ fn transmit_screen(
     }
     let report = transmit::run(
         session,
-        &adapter,
+        adapter,
         Input::Screen(monitor),
         quality.settings(),
         duration,
@@ -241,6 +246,10 @@ fn show(report: &Report) {
         last.height,
         last.decoder
     );
+    let (deviation, decode) = report.viewer_timing();
+    println!("  regularidade no navegador: varia {deviation:.1} ms, decodifica em {decode:.1} ms");
+    let (most, worst) = report.slowest_steps();
+    println!("  captura e conversão: 99% em até {most:.1} ms, pior {worst:.1} ms");
     println!("  travadas: {freezes} ({frozen:.1} s)");
     println!(
         "  pacotes perdidos: {}, reenviados: {}, pedidos de quadro-chave: {}",
@@ -267,20 +276,31 @@ fn selftest(server: &std::path::Path, only: Option<String>, duration: Duration) 
             continue;
         }
         println!("\n{}", adapter.name);
-        let _viewer = Browser::open(Role::Viewer)?;
-        let _intruder = Browser::open(Role::Intruder)?;
-        let result = transmit::run(
-            &session,
-            &adapter,
-            Input::Pattern,
-            Quality::FullHd60.settings(),
-            duration,
-            |line| println!("  {line}"),
-        );
+        let run = |duration| {
+            transmit::run(
+                &session,
+                &adapter,
+                Input::Pattern,
+                Quality::FullHd60.settings(),
+                duration,
+                |line| println!("  {line}"),
+            )
+        };
+        // Separado da medida: sem conseguir ver, o intruso pede quadros-chave sem parar,
+        // e isso esconde travadas que o espectador teria sozinho.
+        let encrypted = {
+            let _viewer = Browser::open(Role::Viewer)?;
+            let _intruder = Browser::open(Role::Intruder)?;
+            run(INTRUDER_TIME)
+        };
+        let result = encrypted.and_then(|encrypted| {
+            let _viewer = Browser::open(Role::Viewer)?;
+            Ok((run(duration)?, encrypted.intruder))
+        });
         match result {
-            Ok(report) => {
+            Ok((report, intruder)) => {
                 show(&report);
-                for (ok, text) in checks(&report) {
+                for (ok, text) in checks(&report, &intruder) {
                     println!("  {} {text}", if ok { "OK   " } else { "FALHA" });
                     passed &= ok;
                 }
@@ -299,9 +319,9 @@ fn selftest(server: &std::path::Path, only: Option<String>, duration: Duration) 
 const PATTERN_COLORS: [[u8; 3]; 4] = [[204, 0, 0], [0, 204, 0], [0, 0, 204], [128, 128, 128]];
 const COLOR_TOLERANCE: u8 = 12;
 
-fn checks(report: &Report) -> Vec<(bool, String)> {
+fn checks(report: &Report, intruder: &[Stats]) -> Vec<(bool, String)> {
     let last = report.viewer.last().cloned().unwrap_or_default();
-    let intruder = report.intruder.last().cloned().unwrap_or_default();
+    let intruder = intruder.last().cloned().unwrap_or_default();
     let fps = report.viewer_fps();
     let colors_match = last.colors.len() == PATTERN_COLORS.len()
         && last

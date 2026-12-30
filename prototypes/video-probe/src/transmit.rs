@@ -70,6 +70,8 @@ pub struct Report {
     /// Quadros que o SDK não aceitou.
     pub refused: u64,
     pub megabits: f64,
+    /// Tempo de cada volta do laço: capturar, converter e entregar ao codificador.
+    pub steps: Vec<Duration>,
     pub key_frames: u64,
     /// Maior quadro desde a última medida do espectador, em bytes.
     pub largest: u64,
@@ -93,6 +95,36 @@ impl Report {
             .windows(2)
             .map(|pair| rate(&pair[0], &pair[1]))
             .fold(f64::INFINITY, f64::min)
+    }
+
+    /// Quanto o intervalo entre quadros varia no navegador, em ms (desvio padrão), e
+    /// quanto cada quadro leva para ser decodificado, em ms. A média de fps não mostra
+    /// se o movimento é regular.
+    pub fn viewer_timing(&self) -> (f64, f64) {
+        let (Some(first), Some(last)) = (self.viewer.first(), self.viewer.last()) else {
+            return (0.0, 0.0);
+        };
+        let frames = last.decoded.saturating_sub(first.decoded).max(1) as f64;
+        let mean = (last.interval - first.interval) / frames;
+        let mean_square = (last.interval_squared - first.interval_squared) / frames;
+        let deviation = (mean_square - mean * mean).max(0.0).sqrt();
+        let decode = (last.decode_seconds - first.decode_seconds) / frames;
+        (deviation * 1000.0, decode * 1000.0)
+    }
+
+    /// Tempo que 99% das voltas do laço respeitaram, e a pior, em ms.
+    pub fn slowest_steps(&self) -> (f64, f64) {
+        let mut steps: Vec<_> = self
+            .steps
+            .iter()
+            .map(|s| s.as_secs_f64() * 1000.0)
+            .collect();
+        steps.sort_by(f64::total_cmp);
+        let at = |part: f64| steps.get((steps.len() as f64 * part) as usize).copied();
+        (
+            at(0.99).unwrap_or_default(),
+            steps.last().copied().unwrap_or_default(),
+        )
     }
 
     /// Travadas durante o trecho medido, e quanto duraram em segundos.
@@ -217,6 +249,7 @@ pub fn run(
         let due = start + frame * tick;
         std::thread::sleep(due.saturating_duration_since(Instant::now()));
         tick += 1;
+        let step = Instant::now();
 
         let converted = source.latest(|image| converter.convert(image));
         if let Some(new) = converted.map_err(|e| format!("na captura: {e}"))? {
@@ -238,6 +271,9 @@ pub fn run(
             if !encoder.encode(image, time).map_err(failed)? {
                 skipped += 1;
             }
+        }
+        if baseline.is_some() {
+            report.steps.push(step.elapsed());
         }
 
         while let Ok((role, stats)) = session.stats.try_recv() {

@@ -247,15 +247,16 @@ fn configure(
             // Na Intel, este modo aceita um quadro por vez e não sustenta 60 fps (medido).
             (&CODECAPI_AVLowLatencyMode, VARIANT::from(!adapter.is_intel)),
             (&CODECAPI_AVEncMPVDefaultBPictureCount, VARIANT::from(0u32)),
-            // Quadros-chave só a pedido. Este limite é uma segurança de 10 segundos.
+            // Quadros-chave só a pedido: os periódicos são grandes e travavam a imagem.
             (
                 &CODECAPI_AVEncMPVGOPSize,
-                VARIANT::from(settings.frame_rate * 10),
+                VARIANT::from(settings.frame_rate * 3600),
             ),
-            // Folga curta, para um quadro grande não atrasar os próximos.
+            // Folga de 1/8 de segundo, em bytes. Com mais, uma troca de cena gera um
+            // quadro enorme, que atrasa os próximos e trava a imagem (medido).
             (
                 &CODECAPI_AVEncCommonBufferSize,
-                VARIANT::from(settings.bitrate / 4),
+                VARIANT::from(settings.bitrate / 8 / 8),
             ),
         ] {
             let _ = set(property, value);

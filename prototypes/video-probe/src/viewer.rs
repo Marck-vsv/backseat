@@ -57,6 +57,10 @@ pub struct Stats {
     pub packets_lost: i64,
     pub retransmitted: u64,
     pub key_requests: u64,
+    /// Soma dos intervalos entre quadros exibidos, em segundos, e dos seus quadrados.
+    pub interval: f64,
+    pub interval_squared: f64,
+    pub decode_seconds: f64,
     pub width: u32,
     pub height: u32,
     pub decoder: String,
