@@ -37,11 +37,13 @@ before(async () => {
     stdio: ["ignore", "ignore", "pipe"],
   });
   stop = await startServices("preview");
+  const flags = [`--remote-debugging-port=${DEBUG_PORT}`, "--lang=pt-BR"];
+  if (process.env.E2E_SERVER) flags.push("--ignore-certificate-errors");
   program = spawn(executable, {
     env: {
       ...process.env,
       WEBVIEW2_USER_DATA_FOLDER: data,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${DEBUG_PORT} --lang=pt-BR`,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: flags.join(" "),
     },
   });
   inside = await connect();
@@ -91,7 +93,8 @@ const watch = async (name: string) =>
   watchAs(name, await app.getByLabel("Link da sala").inputValue());
 
 async function watchAs(name: string, link: string): Promise<Page> {
-  const context = await chrome.newContext({ locale: "pt-BR", viewport: { width: 1280, height: 820 } });
+  const viewport = { width: 1280, height: 820 };
+  const context = await chrome.newContext({ locale: "pt-BR", viewport, ignoreHTTPSErrors: true });
   await context.addInitScript(() => {
     const connections: RTCPeerConnection[] = [];
     window.RTCPeerConnection = class extends RTCPeerConnection {

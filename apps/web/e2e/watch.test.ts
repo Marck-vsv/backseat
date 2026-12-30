@@ -50,7 +50,7 @@ after(async () => {
 
 async function open(address: string, options: BrowserContextOptions = {}): Promise<Page> {
   const viewport = { width: 1280, height: 820 };
-  const context = await browser.newContext({ locale: "pt-BR", viewport, ...options });
+  const context = await browser.newContext({ locale: "pt-BR", viewport, ignoreHTTPSErrors: true, ...options });
   const page = await context.newPage();
   page.on("pageerror", (error) => assert.fail(error));
   await page.goto(address);

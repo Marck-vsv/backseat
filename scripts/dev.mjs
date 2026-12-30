@@ -14,8 +14,10 @@ const livekit = path("prototypes/video-probe/.tools/livekit-server/livekit-serve
 
 const OFFSET = Number(process.env.PORT_OFFSET ?? 0);
 const PORTS = { database: 5433, livekit: 7880 + OFFSET, api: 8080 + OFFSET, web: 5173 + OFFSET };
-export const WEB_URL = `http://127.0.0.1:${PORTS.web}`;
-export const API_URL = `http://127.0.0.1:${PORTS.api}`;
+/** Set by scripts/e2e-server.mjs, which has already started everything in containers. */
+const SERVER = process.env.E2E_SERVER;
+export const WEB_URL = SERVER ?? `http://127.0.0.1:${PORTS.web}`;
+export const API_URL = process.env.E2E_API ?? `http://127.0.0.1:${PORTS.api}`;
 
 function isOpen(port) {
   return new Promise((resolve) => {
@@ -25,7 +27,7 @@ function isOpen(port) {
 }
 
 /** The native LiveKit client does not connect media through 127.0.0.1. */
-async function localAddress() {
+export async function localAddress() {
   const socket = createSocket("udp4");
   socket.connect(9, "192.0.2.1");
   await once(socket, "connect");
@@ -43,6 +45,7 @@ async function waitFor(name, process) {
 
 /** `webCommand` is `dev`, or `preview` to serve what `npm run build` made. */
 export async function startServices(webCommand) {
+  if (SERVER) return () => {};
   if (!(await isOpen(PORTS.database))) {
     throw new Error("the test database is down: docker compose -f infra/compose.dev.yml up -d");
   }
