@@ -343,6 +343,15 @@ button {
   }
 }
 
+.tile:fullscreen {
+  border-radius: 0;
+
+  > video {
+    height: 100%;
+    aspect-ratio: auto;
+  }
+}
+
 .tile-no-key {
   position: absolute;
   inset: 0;

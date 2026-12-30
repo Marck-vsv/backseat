@@ -1,5 +1,6 @@
 // Starts everything the web page needs on this PC: LiveKit, the API and the page itself.
 // Usage: npm run dev
+// PORT_OFFSET moves every port, to run a second set at the same time.
 import { spawn } from "node:child_process";
 import { createSocket } from "node:dgram";
 import { once } from "node:events";
@@ -11,8 +12,9 @@ const root = new URL("..", import.meta.url);
 const path = (relative) => fileURLToPath(new URL(relative, root));
 const livekit = path("prototypes/video-probe/.tools/livekit-server/livekit-server.exe");
 
-export const WEB_URL = "http://127.0.0.1:5173";
-const PORTS = { database: 5433, livekit: 7880, api: Number(process.env.API_PORT ?? 8080), web: 5173 };
+const OFFSET = Number(process.env.PORT_OFFSET ?? 0);
+const PORTS = { database: 5433, livekit: 7880 + OFFSET, api: 8080 + OFFSET, web: 5173 + OFFSET };
+export const WEB_URL = `http://127.0.0.1:${PORTS.web}`;
 export const API_URL = `http://127.0.0.1:${PORTS.api}`;
 
 function isOpen(port) {
@@ -61,8 +63,9 @@ export async function startServices(webCommand) {
     const [code] = await once(build, "exit");
     if (code !== 0) throw new Error("the API did not compile");
     const address = await localAddress();
-    const config = `bind_addresses: [127.0.0.1]
-rtc: { tcp_port: 0, ips: { includes: [${address}/32] } }`;
+    const config = `port: ${PORTS.livekit}
+bind_addresses: [127.0.0.1]
+rtc: { tcp_port: 0, udp_port: ${PORTS.livekit + 2}, ips: { includes: [${address}/32] } }`;
     const livekitArgs = ["--dev", "--node-ip", address, "--config-body", config];
     await Promise.all([
       start("livekit", livekit, livekitArgs, { stdio: "ignore" }),
@@ -76,7 +79,7 @@ rtc: { tcp_port: 0, ips: { includes: [${address}/32] } }`;
           LIVEKIT_API_SECRET: "secret",
         },
       }),
-      start("web", process.execPath, [path("node_modules/vite/bin/vite.js"), webCommand], {
+      start("web", process.execPath, [path("node_modules/vite/bin/vite.js"), webCommand, "--port", String(PORTS.web)], {
         cwd: path("apps/web"),
         env: { ...process.env, API_URL },
       }),

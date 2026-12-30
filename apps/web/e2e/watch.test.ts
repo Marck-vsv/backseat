@@ -7,7 +7,7 @@ import { mkdirSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { type Browser, chromium, type Page } from "playwright";
+import { type Browser, type BrowserContextOptions, chromium, type Page } from "playwright";
 
 import { API_URL, startServices, WEB_URL } from "../../../scripts/dev.mjs";
 
@@ -25,7 +25,8 @@ let output = "";
 before(async () => {
   mkdirSync(shots, { recursive: true });
   stop = await startServices("preview");
-  const args = ["sala", "--padrao", "--nome", "Ana", "--segundos", "80", "--api", API_URL];
+  const args = ["sala", "--padrao", "--nome", "Ana", "--segundos", "80"];
+  args.push("--api", API_URL, "--web", WEB_URL);
   if (process.env.E2E_GPU) args.push("--placa", process.env.E2E_GPU);
   transmitter = spawn(probe, args);
   link = await new Promise<string>((resolve, reject) => {
@@ -47,16 +48,17 @@ after(async () => {
   stop?.();
 });
 
-async function open(address: string, locale = "pt-BR"): Promise<Page> {
-  const context = await browser.newContext({ locale, viewport: { width: 1280, height: 820 } });
+async function open(address: string, options: BrowserContextOptions = {}): Promise<Page> {
+  const viewport = { width: 1280, height: 820 };
+  const context = await browser.newContext({ locale: "pt-BR", viewport, ...options });
   const page = await context.newPage();
   page.on("pageerror", (error) => assert.fail(error));
   await page.goto(address);
   return page;
 }
 
-async function enter(name: string): Promise<Page> {
-  const page = await open(link);
+async function enter(name: string, options?: BrowserContextOptions): Promise<Page> {
+  const page = await open(link, options);
   await page.getByLabel("Seu nome").fill(name);
   await page.getByRole("button", { name: "Entrar na sala" }).click();
   return page;
@@ -159,6 +161,30 @@ test("stopping ends the reception, and watching again brings it back", async () 
   await page.context().close();
 });
 
+test("takes the whole screen on a phone, and only there", async () => {
+  const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+  const isFull = (page: Page) => page.evaluate(() => document.fullscreenElement?.className === "tile");
+  const onPhone = await enter("Bia", phone);
+  await seesThePattern(onPhone);
+  await onPhone.getByRole("button", { name: "Ampliar a transmissão de Ana" }).tap();
+  const reduce = { name: "Reduzir a transmissão de Ana" };
+  await onPhone.getByRole("button", reduce).waitFor();
+  assert.ok(await isFull(onPhone));
+  await onPhone.screenshot({ path: `${shots}full-phone.png` });
+  await seesThePattern(onPhone);
+  await onPhone.getByRole("button", reduce).tap();
+  await onPhone.getByRole("button", { name: "Ampliar a transmissão de Ana" }).waitFor();
+  assert.ok(!(await isFull(onPhone)));
+  await onPhone.context().close();
+
+  const onDesktop = await enter("Bia");
+  await onDesktop.getByRole("button", { name: "Ampliar a transmissão de Ana" }).click();
+  await onDesktop.getByRole("button", reduce).waitFor();
+  assert.ok(!(await isFull(onDesktop)));
+  assert.equal(await onDesktop.locator("aside").count(), 0);
+  await onDesktop.context().close();
+});
+
 test("takes a pasted link, and offers the app", async () => {
   const page = await open(WEB_URL);
   await page.getByLabel("Seu nome na sala").fill("Bia");
@@ -181,7 +207,7 @@ test("tells that the room has closed, in both languages", async () => {
     ["pt-BR", "Seu nome na sala", "Entrar na sala", "Esta sala já fechou"],
     ["en-US", "Your name in the room", "Enter the room", "This room has closed"],
   ] as const) {
-    const page = await open(`${WEB_URL}/0000-0000`, locale);
+    const page = await open(`${WEB_URL}/0000-0000`, { locale });
     await page.getByRole("button", { name: submit }).click();
     await page.getByRole("alert").waitFor();
     await page.getByLabel(name).fill("Bia");
