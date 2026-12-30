@@ -6,7 +6,7 @@
     "apps/*"
   ],
   "scripts": {
-    "check": "tsc -p packages/api-types && tsc -p packages/e2ee && tsc -p packages/i18n && tsc -p packages/room && tsc -p packages/ui && tsc -p apps/web",
+    "check": "node scripts/check-docs.mjs && tsc -p packages/api-types && tsc -p packages/e2ee && tsc -p packages/i18n && tsc -p packages/room && tsc -p packages/ui && tsc -p apps/web",
     "test": "node --test \"packages/*/src/**/*.test.ts\"",
     "generate:api": "cargo run -q -p backseat-api -- openapi > packages/api-types/openapi.json && npm run generate -w @backseat/api-types",
     "build": "npm run build -w @backseat/web",
