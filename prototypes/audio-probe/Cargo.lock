@@ -59,6 +59,7 @@ dependencies = [
  "clap",
  "hound",
  "windows",
+ "windows-core",
 ]
 
 [[package]]
