@@ -1,6 +1,6 @@
-// Gera envelopes.json com chaves artificiais. Usa node:crypto, e não o código testado,
-// para que um erro nosso não se confirme sozinho.
-// Uso: node shared/testdata/generate-envelopes.mjs
+// Writes envelopes.json, with artificial keys. Uses node:crypto instead of the code under
+// test, so that a mistake of ours does not confirm itself.
+// Usage: node shared/testdata/generate-envelopes.mjs
 import { createCipheriv, createECDH, createHash, hkdfSync } from "node:crypto";
 import { writeFileSync } from "node:fs";
 
@@ -63,7 +63,6 @@ const valid = [
 ];
 
 const [base] = valid;
-/** Troca um byte do envelope de base. */
 function altered(position) {
   const bytes = Buffer.from(base.envelope, "hex");
   bytes[position] ^= 1;
@@ -76,7 +75,7 @@ const hybrid = Buffer.from(point);
 hybrid[0] = 6 + (point[64] & 1);
 const compressed = Buffer.concat([Buffer.of(2 + (point[64] & 1)), point.subarray(1, 33)]);
 
-// Cada caso muda campos do primeiro vetor válido.
+// Each case changes fields of the first valid vector.
 const invalid = [
   ["outra sala", { room: "sala-2" }, "envelope_rejected"],
   ["outro remetente", { sender: "caio" }, "envelope_rejected"],

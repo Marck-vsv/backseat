@@ -1,6 +1,6 @@
 /**
- * Abre os envelopes com a chave de mídia. O formato está em `crates/e2ee`, e
- * `shared/testdata/envelopes.json` confere os dois lados.
+ * Opens the envelopes that carry the media key. `crates/e2ee` describes the format, and
+ * `shared/testdata/envelopes.json` checks both sides.
  */
 
 const VERSION = 1;
@@ -12,7 +12,7 @@ const CURVE = { name: "ECDH", namedCurve: "P-256" };
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
-/** Os mesmos códigos do Rust, que a interface traduz. */
+/** Same codes as in Rust. The interface translates them. */
 export type EnvelopeErrorCode =
   | "public_key_invalid"
   | "envelope_malformed"
@@ -35,7 +35,7 @@ export interface OpenedEnvelope {
   mediaKey: Bytes;
 }
 
-/** Cada campo leva o tamanho antes, para uma letra não poder mudar de campo. */
+/** The size before each field keeps a letter from moving to the next one. */
 function encodeContext(room: string, sender: string, recipient: string, generation: Bytes): Bytes {
   const text = new TextEncoder();
   const fields = [
@@ -57,7 +57,6 @@ function encodeContext(room: string, sender: string, recipient: string, generati
 }
 
 async function importPublicKey(bytes: Bytes): Promise<CryptoKey> {
-  // Só o formato sem compressão, o único que todo navegador lê.
   if (bytes.length !== PUBLIC_KEY_SIZE || bytes[0] !== 4) {
     throw new EnvelopeError("public_key_invalid");
   }
@@ -68,31 +67,39 @@ async function importPublicKey(bytes: Bytes): Promise<CryptoKey> {
   }
 }
 
-/** Quem assiste: abre os envelopes endereçados a este dispositivo. */
-export class Receiver {
+/** Key pair of this device, created before joining a room. */
+export class Device {
+  readonly privateKey: CryptoKey;
   readonly publicKey: Bytes;
-  readonly #room: string;
-  readonly #id: string;
-  readonly #privateKey: CryptoKey;
-  /**
-   * Última geração aceita. É por chave pública, porque quem sai e volta cria outro par e
-   * recomeça a contagem.
-   */
-  readonly #accepted = new Map<string, number>();
 
-  /** Use `create`. Os testes passam um par conhecido. */
-  constructor(room: string, id: string, privateKey: CryptoKey, publicKey: Bytes) {
-    this.#room = room;
-    this.#id = id;
-    this.#privateKey = privateKey;
+  constructor(privateKey: CryptoKey, publicKey: Bytes) {
+    this.privateKey = privateKey;
     this.publicKey = publicKey;
   }
 
-  /** Cria o par deste dispositivo. O navegador não deixa exportar a chave privada. */
-  static async create(room: string, id: string): Promise<Receiver> {
-    const pair = await crypto.subtle.generateKey(CURVE, false, ["deriveBits"]);
+  static async generate(): Promise<Device> {
+    const extractable = false;
+    const pair = await crypto.subtle.generateKey(CURVE, extractable, ["deriveBits"]);
     const publicKey = await crypto.subtle.exportKey("raw", pair.publicKey);
-    return new Receiver(room, id, pair.privateKey, new Uint8Array(publicKey));
+    return new Device(pair.privateKey, new Uint8Array(publicKey));
+  }
+}
+
+/** The watching side. */
+export class Receiver {
+  readonly #device: Device;
+  readonly #room: string;
+  readonly #id: string;
+  /**
+   * Last generation accepted. Kept by public key, because who leaves and comes back has a
+   * new key pair and counts from the start.
+   */
+  readonly #accepted = new Map<string, number>();
+
+  constructor(device: Device, room: string, id: string) {
+    this.#device = device;
+    this.#room = room;
+    this.#id = id;
   }
 
   async open(sender: string, senderKey: Bytes, envelope: Bytes): Promise<OpenedEnvelope> {
@@ -118,27 +125,27 @@ export class Receiver {
       throw new EnvelopeError("envelope_rejected");
     }
 
-    // Só depois de autenticar: um envelope falso não pode bloquear os verdadeiros. Daqui
-    // em diante não há `await`, para dois envelopes ao mesmo tempo não passarem juntos.
+    // Only after authenticating, so that a forged envelope cannot block the real ones. No
+    // `await` from here on, or two envelopes at the same time could both pass.
     const generation = new DataView(generationBytes.buffer).getUint32(0);
-    const device = senderKey.join();
-    if (generation <= (this.#accepted.get(device) ?? 0)) {
+    const from = senderKey.join();
+    if (generation <= (this.#accepted.get(from) ?? 0)) {
       throw new EnvelopeError("envelope_stale");
     }
-    this.#accepted.set(device, generation);
+    this.#accepted.set(from, generation);
     return { generation, mediaKey: new Uint8Array(opened) };
   }
 
   async #envelopeKey(publicKey: CryptoKey, senderKey: Bytes, info: Bytes): Promise<CryptoKey> {
     const shared = await crypto.subtle.deriveBits(
       { name: "ECDH", public: publicKey },
-      this.#privateKey,
+      this.#device.privateKey,
       256,
     );
     const material = await crypto.subtle.importKey("raw", shared, "HKDF", false, ["deriveKey"]);
     const salt = new Uint8Array(2 * PUBLIC_KEY_SIZE);
     salt.set(senderKey);
-    salt.set(this.publicKey, PUBLIC_KEY_SIZE);
+    salt.set(this.#device.publicKey, PUBLIC_KEY_SIZE);
     return crypto.subtle.deriveKey(
       { name: "HKDF", hash: "SHA-256", salt, info },
       material,

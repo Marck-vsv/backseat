@@ -1,11 +1,11 @@
-//! Chaves e envelopes: como a chave de mídia chega a cada pessoa sem o servidor vê-la.
+//! How the media key reaches each person without the server seeing it.
 //!
-//! O envelope tem 65 bytes: versão (1), geração (4, big-endian), nonce (12) e a chave de
-//! mídia em AES-256-GCM (32 e mais 16 da etiqueta). A chave que o cifra sai de ECDH P-256
-//! e HKDF-SHA-256, com as chaves públicas do remetente e do destinatário no `salt`. O
-//! contexto vai no `info` e no AAD.
+//! An envelope has 65 bytes: version (1), generation (4, big-endian), nonce (12) and the
+//! media key in AES-256-GCM (32, plus a 16-byte tag). Its key comes from ECDH P-256 and
+//! HKDF-SHA-256, with the public keys of the sender and the recipient as `salt`, and the
+//! context as both `info` and AAD.
 //!
-//! `packages/e2ee` faz o mesmo na web. `shared/testdata/envelopes.json` confere os dois.
+//! `packages/e2ee` is the web counterpart. `shared/testdata/envelopes.json` checks both.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -25,16 +25,16 @@ pub const ENVELOPE_SIZE: usize = HEADER_SIZE + NONCE_SIZE + 32 + 16;
 
 pub type Envelope = [u8; ENVELOPE_SIZE];
 
-/// O texto é um código, que a interface traduz.
+/// Displayed as a code, which the interface translates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
     PublicKeyInvalid,
     EnvelopeMalformed,
-    /// Feito por uma versão do protocolo que este app não conhece.
+    /// Made by a protocol version this app does not know.
     EnvelopeUnsupported,
-    /// Adulterado, ou feito para outra sala, pessoa ou geração.
+    /// Tampered with, or made for another room, person or generation.
     EnvelopeRejected,
-    /// Autêntico, mas não é mais novo que o último aceito.
+    /// Authentic, but not newer than the last one accepted.
     EnvelopeStale,
 }
 
@@ -58,7 +58,6 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// Chave pública de um dispositivo, já conferida.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct PublicKey {
     point: p256::PublicKey,
@@ -66,7 +65,7 @@ pub struct PublicKey {
 }
 
 impl PublicKey {
-    /// Aceita só o formato sem compressão, o único que todo navegador lê.
+    /// Only takes the uncompressed form, the only one every browser reads.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
         let bytes: [u8; PUBLIC_KEY_SIZE] = bytes.try_into().map_err(|_| Error::PublicKeyInvalid)?;
         if bytes[0] != 4 {
@@ -82,18 +81,26 @@ impl PublicKey {
     }
 }
 
-/// Par de chaves deste dispositivo, criado ao entrar na sala.
-struct Device {
+/// Key pair of this device, created before joining a room.
+pub struct Device {
     secret: SecretKey,
     public: PublicKey,
 }
 
 impl Device {
+    pub fn generate() -> Self {
+        Self::new(SecretKey::generate())
+    }
+
+    pub fn public_key(&self) -> &PublicKey {
+        &self.public
+    }
+
     fn new(secret: SecretKey) -> Self {
         let point = secret.public_key();
         let bytes = (*point.to_sec1_bytes())
             .try_into()
-            .expect("ponto P-256 sem compressão tem 65 bytes");
+            .expect("an uncompressed P-256 point has 65 bytes");
         Self {
             secret,
             public: PublicKey { point, bytes },
@@ -101,7 +108,7 @@ impl Device {
     }
 }
 
-/// Chave que cifra tela, webcam e som. Não aparece em `Debug` e é apagada ao sair de uso.
+/// Encrypts screen, webcam and sound.
 #[derive(Clone, PartialEq, Eq, Zeroize, ZeroizeOnDrop)]
 pub struct MediaKey([u8; 32]);
 
@@ -125,7 +132,7 @@ struct Context<'a> {
 }
 
 impl Context<'_> {
-    /// Cada campo leva o tamanho antes, para uma letra não poder mudar de campo.
+    /// The size before each field keeps a letter from moving to the next one.
     fn encode(&self) -> Vec<u8> {
         let mut bytes = Vec::new();
         for field in [
@@ -135,7 +142,7 @@ impl Context<'_> {
             self.recipient.as_bytes(),
             &self.generation.to_be_bytes(),
         ] {
-            let size = u32::try_from(field.len()).expect("campo menor que 4 GB");
+            let size = u32::try_from(field.len()).expect("fields are smaller than 4 GB");
             bytes.extend(size.to_be_bytes());
             bytes.extend(field);
         }
@@ -154,7 +161,7 @@ fn cipher(
     let mut key = Zeroizing::new([0; 32]);
     Hkdf::<Sha256>::new(Some(&salt), shared.raw_secret_bytes())
         .expand(context, &mut *key)
-        .expect("32 bytes cabem no HKDF");
+        .expect("32 bytes fit in HKDF");
     Aes256Gcm::new((&*key).into())
 }
 
@@ -173,7 +180,7 @@ fn seal(
     };
     let ciphertext = cipher(&device.secret, recipient_key, keys, &encoded)
         .encrypt(&Nonce::from(nonce), payload)
-        .expect("32 bytes cabem no AES-GCM");
+        .expect("32 bytes fit in AES-GCM");
     [
         &[VERSION][..],
         &context.generation.to_be_bytes(),
@@ -182,10 +189,10 @@ fn seal(
     ]
     .concat()
     .try_into()
-    .expect("todas as partes têm tamanho fixo")
+    .expect("every part has a fixed size")
 }
 
-/// Quem transmite: guarda a chave de mídia atual e a envia a cada pessoa.
+/// The transmitting side.
 pub struct Sender {
     room: String,
     id: String,
@@ -199,7 +206,7 @@ impl Sender {
         Self {
             room: room.into(),
             id: id.into(),
-            device: Device::new(SecretKey::generate()),
+            device: Device::generate(),
             generation: 1,
             media_key: MediaKey(Generate::generate()),
         }
@@ -217,13 +224,12 @@ impl Sender {
         &self.media_key
     }
 
-    /// Troca a chave de mídia. Chame quando alguém sair, e depois `seal_for` só para quem
-    /// ficou.
+    /// Call it when someone leaves, then `seal_for` only who stayed.
     pub fn rotate(&mut self) {
         self.generation = self
             .generation
             .checked_add(1)
-            .expect("ninguém sai de uma sala 4 bilhões de vezes");
+            .expect("nobody leaves a room 4 billion times");
         self.media_key = MediaKey(Generate::generate());
     }
 
@@ -245,26 +251,22 @@ impl Sender {
     }
 }
 
-/// Quem assiste: abre os envelopes endereçados a este dispositivo.
+/// The watching side.
 pub struct Receiver {
     room: String,
     id: String,
     device: Device,
-    /// Última geração aceita. É por chave pública, porque quem sai e volta cria outro par
-    /// e recomeça a contagem.
+    /// Last generation accepted. Kept by public key, because who leaves and comes back
+    /// has a new key pair and counts from the start.
     accepted: HashMap<[u8; PUBLIC_KEY_SIZE], u32>,
 }
 
 impl Receiver {
-    pub fn new(room: impl Into<String>, id: impl Into<String>) -> Self {
-        Self::with_secret(room, id, SecretKey::generate())
-    }
-
-    fn with_secret(room: impl Into<String>, id: impl Into<String>, secret: SecretKey) -> Self {
+    pub fn new(device: Device, room: impl Into<String>, id: impl Into<String>) -> Self {
         Self {
             room: room.into(),
             id: id.into(),
-            device: Device::new(secret),
+            device,
             accepted: HashMap::new(),
         }
     }
@@ -273,7 +275,7 @@ impl Receiver {
         &self.device.public
     }
 
-    /// Devolve a geração e a chave de mídia dela.
+    /// Returns the generation and its media key.
     pub fn open(
         &mut self,
         sender: &str,
@@ -305,13 +307,15 @@ impl Receiver {
             .map(Zeroizing::new)
             .map_err(|_| Error::EnvelopeRejected)?;
 
-        // Só depois de autenticar: um envelope falso não pode bloquear os verdadeiros.
+        // Only after authenticating, so that a forged envelope cannot block the real ones.
         let last = self.accepted.entry(sender_key.bytes).or_default();
         if generation <= *last {
             return Err(Error::EnvelopeStale);
         }
         *last = generation;
-        let key = opened[..].try_into().expect("o tamanho do envelope é fixo");
+        let key = opened[..]
+            .try_into()
+            .expect("the envelope has a fixed size");
         Ok((generation, MediaKey(key)))
     }
 }

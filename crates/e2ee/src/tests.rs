@@ -62,9 +62,17 @@ fn secret(hex: &str) -> SecretKey {
     SecretKey::from_slice(&bytes(hex)).unwrap()
 }
 
+fn receiver(id: &str) -> Receiver {
+    Receiver::new(Device::generate(), "sala", id)
+}
+
 fn open(vector: &Vector) -> Result<(u32, MediaKey), Error> {
     let recipient_secret = secret(&vector.recipient_private_key);
-    let mut receiver = Receiver::with_secret(&vector.room, &vector.recipient, recipient_secret);
+    let mut receiver = Receiver::new(
+        Device::new(recipient_secret),
+        &vector.room,
+        &vector.recipient,
+    );
     let sender_key = PublicKey::from_bytes(&bytes(&vector.sender_public_key))?;
     receiver.open(&vector.sender, &sender_key, &bytes(&vector.envelope))
 }
@@ -142,25 +150,25 @@ fn refuses_what_must_fail() {
 #[test]
 fn any_changed_byte_is_refused() {
     let sender = Sender::new("sala", "ana");
-    let mut receiver = Receiver::new("sala", "bia");
-    let envelope = sender.seal_for("bia", receiver.public_key());
+    let mut bia = receiver("bia");
+    let envelope = sender.seal_for("bia", bia.public_key());
     for at in 0..ENVELOPE_SIZE {
         let mut changed = envelope;
         changed[at] ^= 0x80;
         assert!(
-            receiver.open("ana", sender.public_key(), &changed).is_err(),
+            bia.open("ana", sender.public_key(), &changed).is_err(),
             "byte {at}"
         );
     }
-    // Nenhuma das tentativas falsas pode ter gastado a geração verdadeira.
-    assert!(receiver.open("ana", sender.public_key(), &envelope).is_ok());
+    // None of the forged ones may have used up the real generation.
+    assert!(bia.open("ana", sender.public_key(), &envelope).is_ok());
 }
 
 #[test]
 fn who_left_cannot_open_the_next_generation() {
     let mut sender = Sender::new("sala", "ana");
-    let mut stays = Receiver::new("sala", "bia");
-    let mut leaves = Receiver::new("sala", "caio");
+    let mut stays = receiver("bia");
+    let mut leaves = receiver("caio");
     let first = sender.seal_for("caio", leaves.public_key());
     let (_, old_key) = leaves.open("ana", sender.public_key(), &first).unwrap();
 
@@ -178,39 +186,37 @@ fn who_left_cannot_open_the_next_generation() {
 #[test]
 fn refuses_repeated_and_older_generations() {
     let mut sender = Sender::new("sala", "ana");
-    let mut receiver = Receiver::new("sala", "bia");
-    let old = sender.seal_for("bia", receiver.public_key());
+    let mut bia = receiver("bia");
+    let old = sender.seal_for("bia", bia.public_key());
     sender.rotate();
-    let new = sender.seal_for("bia", receiver.public_key());
-    assert!(receiver.open("ana", sender.public_key(), &new).is_ok());
+    let new = sender.seal_for("bia", bia.public_key());
+    assert!(bia.open("ana", sender.public_key(), &new).is_ok());
     for envelope in [old, new] {
-        let result = receiver.open("ana", sender.public_key(), &envelope);
+        let result = bia.open("ana", sender.public_key(), &envelope);
         assert_eq!(result, Err(Error::EnvelopeStale));
     }
 }
 
 #[test]
 fn who_comes_back_starts_over() {
-    let mut receiver = Receiver::new("sala", "bia");
+    let mut bia = receiver("bia");
     let mut before = Sender::new("sala", "ana");
     before.rotate();
-    let envelope = before.seal_for("bia", receiver.public_key());
-    receiver
-        .open("ana", before.public_key(), &envelope)
-        .unwrap();
+    let envelope = before.seal_for("bia", bia.public_key());
+    bia.open("ana", before.public_key(), &envelope).unwrap();
 
     let after = Sender::new("sala", "ana");
-    let envelope = after.seal_for("bia", receiver.public_key());
-    assert!(receiver.open("ana", after.public_key(), &envelope).is_ok());
+    let envelope = after.seal_for("bia", bia.public_key());
+    assert!(bia.open("ana", after.public_key(), &envelope).is_ok());
 }
 
 #[test]
 fn every_envelope_has_a_new_nonce() {
     let sender = Sender::new("sala", "ana");
-    let receiver = Receiver::new("sala", "bia");
+    let bia = receiver("bia");
     let nonce = |envelope: Envelope| envelope[HEADER_SIZE..HEADER_SIZE + NONCE_SIZE].to_vec();
-    let first = nonce(sender.seal_for("bia", receiver.public_key()));
-    let second = nonce(sender.seal_for("bia", receiver.public_key()));
+    let first = nonce(sender.seal_for("bia", bia.public_key()));
+    let second = nonce(sender.seal_for("bia", bia.public_key()));
     assert_ne!(first, second);
 }
 

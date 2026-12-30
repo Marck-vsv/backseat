@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { Receiver } from "./index.ts";
+import { Device, Receiver } from "./index.ts";
 
 interface Vector {
   name: string;
@@ -39,7 +39,7 @@ async function receiver(vector: Vector): Promise<Receiver> {
   };
   const curve = { name: "ECDH", namedCurve: "P-256" };
   const privateKey = await crypto.subtle.importKey("jwk", jwk, curve, false, ["deriveBits"]);
-  return new Receiver(vector.room, vector.recipient, privateKey, publicKey);
+  return new Receiver(new Device(privateKey, publicKey), vector.room, vector.recipient);
 }
 
 const open = (to: Receiver, vector: Vector) =>
@@ -79,7 +79,7 @@ test("um envelope falso não gasta a geração", async () => {
 });
 
 test("cada dispositivo cria um par próprio", async () => {
-  const [first, second] = await Promise.all([Receiver.create("s", "a"), Receiver.create("s", "a")]);
+  const [first, second] = await Promise.all([Device.generate(), Device.generate()]);
   assert.equal(first.publicKey.length, 65);
   assert.notDeepEqual(first.publicKey, second.publicKey);
 });
