@@ -127,12 +127,17 @@ test("watches by the link, with picture and sound", async () => {
   await page.getByRole("button", { name: "Ligar o som de Ana" }).click();
   assert.equal(await level(), 0.3);
 
+  // It comes back by itself, only once.
   await page.reload();
-  assert.equal(await page.getByLabel("Seu nome").inputValue(), "Bia");
-  await page.getByRole("button", { name: "Entrar na sala" }).click();
   await seesThePattern(page);
   assert.deepEqual(await people(page), ["Bia (você)", "Ana"]);
   assert.equal(await level(), 0.3);
+
+  // Whoever leaves stays out.
+  await page.getByRole("button", { name: "Sair" }).click();
+  await page.getByText("Você saiu da sala").waitFor();
+  await page.reload();
+  assert.equal(await page.getByLabel("Seu nome").inputValue(), "Bia");
   await page.context().close();
 });
 

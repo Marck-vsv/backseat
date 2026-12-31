@@ -6,13 +6,15 @@ import {
   readCode,
   type RoomError,
 } from "@backseat/room";
-import { JoinForm, RoomView } from "@backseat/ui";
-import { useEffect, useState } from "react";
+import { JoinForm, ReceivingKeys, RoomView } from "@backseat/ui";
+import { useEffect, useRef, useState } from "react";
 
 import E2eeWorker from "livekit-client/e2ee-worker?worker";
 
 const API_URL = "/api";
 const NAME = "backseat.name";
+/** Code of the room that this tab is in. It outlives a reload, but not the tab. */
+const INSIDE = "backseat.inside";
 
 const pathOf = (code: string) => `/join/${code}`;
 
@@ -30,14 +32,28 @@ export function App() {
   const [entered, setEntered] = useState<Entered>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<RoomError | undefined>(() => (canDecrypt() ? undefined : "unsupported"));
+  const [returning, setReturning] = useState(
+    () => !error && !!name && !!code && sessionStorage.getItem(INSIDE) === code,
+  );
 
   useEffect(() => {
     if (!entered) return;
-    const { session } = entered;
-    // Leaving right away keeps a reloaded page from showing up twice in the list.
-    const leave = () => void session.leave();
+    const { session, code } = entered;
+    sessionStorage.setItem(INSIDE, code);
+    const unsubscribe = session.subscribe(() => {
+      if (session.getState().status === "ended") sessionStorage.removeItem(INSIDE);
+    });
+    // Leaving right away keeps a reloaded page from showing up twice in the list. It is not the
+    // person who leaves, so the page still comes back.
+    const leave = () => {
+      unsubscribe();
+      void session.leave();
+    };
     addEventListener("pagehide", leave);
-    return () => removeEventListener("pagehide", leave);
+    return () => {
+      unsubscribe();
+      removeEventListener("pagehide", leave);
+    };
   }, [entered]);
 
   useEffect(() => {
@@ -75,8 +91,16 @@ export function App() {
       setError(error instanceof ApiError ? error.code : "internal");
     } finally {
       setBusy(false);
+      setReturning(false);
     }
   };
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || !returning || !code) return;
+    started.current = true;
+    void enter(code, name);
+  });
 
   if (entered) {
     return (
@@ -88,5 +112,6 @@ export function App() {
       />
     );
   }
+  if (returning) return <ReceivingKeys code={code} />;
   return <JoinForm key={code} code={code} name={name} busy={busy} error={error} onSubmit={enter} />;
 }

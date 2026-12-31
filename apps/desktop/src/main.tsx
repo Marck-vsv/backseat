@@ -6,6 +6,7 @@ import { StrictMode, useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./app.tsx";
+import { preventReload } from "./no-reload.ts";
 import { loadPreferences, savePreferences } from "./preferences.ts";
 
 function Root() {
@@ -25,6 +26,8 @@ function Root() {
     </I18nProvider>
   );
 }
+
+if (!import.meta.env.DEV) preventReload();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no root");
