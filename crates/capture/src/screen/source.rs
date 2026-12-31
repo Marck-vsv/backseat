@@ -59,6 +59,8 @@ impl ScreenCapture {
         }))?;
         let session = pool.CreateCaptureSession(&item)?;
         session.SetIsCursorCaptureEnabled(true)?;
+        // The app already shows that it is transmitting. Windows 10 always draws the border.
+        let _ = session.SetIsBorderRequired(false);
         // On a 240 Hz monitor, copying every update would only take GPU from the game. Not
         // every Windows 11 has this setting, and the capture works without it.
         let interval = TimeSpan {
