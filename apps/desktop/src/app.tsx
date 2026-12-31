@@ -25,7 +25,7 @@ const PREVIEW = { large: { detail: 1280, every: 150 }, small: { detail: 480, eve
 /** Time to say goodbye to the server when the window closes. */
 const GOODBYE = 1000;
 /** Some people leave the app open for days. */
-const UPDATE_SEARCH_EVERY = 30 * 60 * 1000;
+const UPDATE_SEARCH_EVERY = 3 * 60 * 1000;
 
 interface Stay extends Entered {
   transmission: Transmission;

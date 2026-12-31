@@ -179,13 +179,13 @@ test("keeps looking while it is open", async () => {
   const offer = button(`Atualizar para a ${NEW}`);
   assert.equal(await offer.count(), 0);
   release("resume", NEW);
-  await app.clock.fastForward("30:00");
+  await app.clock.fastForward("03:00");
   await offer.waitFor();
   release("hold", NEW);
-  await app.clock.fastForward("30:00");
+  await app.clock.fastForward("03:00");
   await offer.waitFor({ state: "detached" });
   release("resume", NEW);
-  await app.clock.fastForward("30:00");
+  await app.clock.fastForward("03:00");
   await offer.waitFor();
   await button("Ajustes").click();
 });

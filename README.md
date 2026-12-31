@@ -272,7 +272,7 @@ Sem pessoa nem sala como label.
 
 ## Versões do app
 
-O app procura uma versão nova ao abrir e a cada 30 minutos, e mostra um botão na barra do topo. Ele também fica em Ajustes. A API responde qual versão cada app instala, e os instaladores ficam nos lançamentos do GitHub.
+O app procura uma versão nova ao abrir e a cada 3 minutos, e mostra um botão na barra do topo. Ele também fica em Ajustes. A API responde qual versão cada app instala, e os instaladores ficam nos lançamentos do GitHub.
 
 - **Só instala o que a nossa chave assinou.** A assinatura cobre também o número da versão. Um servidor adulterado não consegue entregar outro programa, nem uma versão antiga com número novo.
 - **Quem transmite não é interrompido.** O instalador fecha o app. Por isso, a janela e o Rust recusam atualizar durante uma transmissão, mesmo pausada.
