@@ -282,14 +282,24 @@ O app procura uma versão nova ao abrir, e mostra um botão na barra do topo. El
 
 ### Publicar uma versão
 
-1. Mude o número: `npm version 0.1.1 -w @backseat/desktop --no-git-tag-version`.
-2. Defina `VITE_SERVER` com o endereço do servidor, `TAURI_SIGNING_PRIVATE_KEY` com o caminho da chave e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` com a senha dela.
-3. Rode `npm run installer`. O instalador e a assinatura, `.sig`, saem em `target/release/bundle/nsis`.
-4. Crie o lançamento `v0.1.1` no GitHub, com o instalador.
-5. Avise a API. A partir daqui, os apps já recebem a versão:
+```sh
+npm run release
+```
+
+Precisa da `main` sem mudanças pendentes, do `gh` conectado, do atalho `backseat` do Docker, do `.env` do [servidor](#publicar) e da chave em `~/.tauri/backseat.key`. O número sobe sozinho, de 0.1.2 para 0.1.3. Para escolher outro, use `npm run release 0.2.0`.
+
+1. Pergunta o que mudou e a senha da chave.
+2. Roda os testes rápidos, gera o instalador e o assina.
+3. Confere a assinatura e passa o Defender.
+4. Pergunta se pode publicar. Até aqui, nada saiu do PC, e desistir volta o número da versão.
+5. Envia a `main`, cria a Release, confere o arquivo no GitHub e avisa a API. A partir daqui, os apps já recebem a versão.
+
+Os testes de ponta a ponta não estão incluídos: rode antes o que a mudança pedir.
+
+Se só o último passo falhar, a Release existe, mas nenhum app foi avisado. Avise à mão:
 
 ```sh
-docker --context backseat compose -f infra/compose.yml exec api backseat-api release add 0.1.1 https://github.com/Marck-vsv/backseat/releases/download/v0.1.1/Backseat_0.1.1_x64-setup.exe "$(cat target/release/bundle/nsis/Backseat_0.1.1_x64-setup.exe.sig)"
+docker --context backseat compose -f infra/compose.yml exec api backseat-api release add 0.1.3 https://github.com/Marck-vsv/backseat/releases/download/v0.1.3/Backseat_0.1.3_x64-setup.exe "$(cat target/release/bundle/nsis/Backseat_0.1.3_x64-setup.exe.sig)"
 ```
 
 ### Interromper uma versão ruim
