@@ -1,27 +1,66 @@
 @import "@fontsource-variable/overpass/wght.css";
 @import "@fontsource-variable/overpass-mono/wght.css";
 
+/* Light is a white tiger on sand, dark is a black one. Gold marks what matters, like its scars. */
 :root {
-  color-scheme: dark;
-  --ink: #1b1d26;
-  --paper: #f2f3f7;
-  --soft: #c6cad6;
-  --softer: #dee1ea;
-  --field: #262936;
-  --line: #858ba1;
-  --green: #0a7d4d;
-  --mint: #63d3a0;
-  --red: #c0353a;
-  --mono: "Overpass Mono Variable", monospace;
-  --panel: rgba(38, 42, 57, 0.58);
-  --bar: rgba(20, 22, 30, 0.66);
-  --window: rgba(38, 42, 57, 0.8);
+  color-scheme: light dark;
+  --page: light-dark(#e6d3c3, #1e1d21);
+  --title-bar: light-dark(#d9bba3, #161519);
+  --text: light-dark(#2a262c, #f3ebe9);
+  --soft: light-dark(#5a4f52, #cdc4c1);
+  --softer: light-dark(#4c4347, #dcd2d0);
+  --field: light-dark(#fbf7f5, #2b2a2f);
+  --line: light-dark(#8f8078, #88878b);
+  --action: light-dark(#c39247, #d2a958);
+  --on-action: #1b1013;
+  --accent: light-dark(#7d5016, #e4bf6c);
+  --tint: light-dark(rgba(195, 146, 71, 0.24), rgba(210, 169, 88, 0.18));
+  --scar: linear-gradient(100deg, #c9803f, #e4bf6c 45%, #d2a042);
+  --me: #8a5a1c;
+  --red: #a93430;
+  --disabled: light-dark(#d2c9c4, #414145);
+  --problem: light-dark(#9c2a22, #ffa79c);
+  --bubble: light-dark(#2a262c, #f3ebe9);
+  --on-bubble: light-dark(#f3ebe9, #2a262c);
+  --bubble-label: light-dark(#e4bf6c, #7d5016);
+  --media: #121014;
+  --raise: light-dark(rgba(42, 38, 44, 0.09), rgba(255, 255, 255, 0.12));
+  --raise-low: light-dark(rgba(42, 38, 44, 0.05), rgba(255, 255, 255, 0.07));
+  --edge: light-dark(rgba(42, 38, 44, 0.2), rgba(255, 255, 255, 0.16));
+  --sunken: light-dark(rgba(42, 38, 44, 0.1), rgba(14, 13, 16, 0.5));
+  --shade: light-dark(rgba(42, 38, 44, 0.45), rgba(12, 11, 14, 0.6));
+  --shadow: light-dark(rgba(76, 53, 53, 0.24), rgba(8, 7, 10, 0.4));
+  --panel: light-dark(rgba(247, 242, 239, 0.84), rgba(52, 51, 56, 0.62));
+  --bar: light-dark(rgba(250, 246, 244, 0.86), rgba(24, 23, 27, 0.7));
+  --window: light-dark(rgba(247, 242, 239, 0.9), rgba(48, 47, 52, 0.84));
   --frost: blur(22px) saturate(1.5);
+  --glow: 0.62;
+  --mono: "Overpass Mono Variable", monospace;
+  /* The living room */
+  --wall: light-dark(#cfb199, #222125);
+  --wall-lit: light-dark(#dec5b0, #2e2d32);
+  --floor: light-dark(#b08e74, #18171a);
+  --wood: light-dark(#8a6a55, #4b4a4f);
+  --stand: light-dark(#4c3535, #121114);
+  --drawer: light-dark(#6b4d49, #2b2a2f);
+  --couch: light-dark(#6b4a45, #3a393e);
+  --seam: light-dark(#523633, #29282c);
+  --fur: light-dark(#e9e4e1, #6a696e);
+  --stripe: light-dark(#2a262c, #1e1d21);
+  --streak: light-dark(#2a262c, #d2a958);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 body {
   margin: 0;
-  background: var(--ink);
+  background: var(--page);
 }
 
 #root {
@@ -29,8 +68,8 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--page);
+  color: var(--text);
   font-family: "Overpass Variable", "Segoe UI", sans-serif;
   font-size: 15px;
   line-height: 1.4;
@@ -39,7 +78,7 @@ body {
 button {
   border: 0;
   background: transparent;
-  color: var(--paper);
+  color: var(--text);
   font: inherit;
   cursor: pointer;
 }
@@ -60,7 +99,7 @@ button {
   inset: 0;
   min-height: 100%;
   overflow: hidden;
-  background: #12141b;
+  background: var(--wall);
 
   > svg {
     position: absolute;
@@ -77,8 +116,8 @@ button {
   box-sizing: border-box;
   padding: 32px clamp(20px, 5vw, 40px);
   border-radius: 24px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(38, 42, 57, 0.76);
+  border: 1px solid var(--edge);
+  background: var(--window);
   backdrop-filter: var(--frost);
   display: flex;
   flex-direction: column;
@@ -106,8 +145,8 @@ button {
   margin-bottom: 14px;
   padding: 16px 30px 10px;
   border-radius: 24px;
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--bubble);
+  color: var(--on-bubble);
   text-align: left;
 }
 
@@ -118,13 +157,13 @@ button {
   width: 32px;
   height: 32px;
   border-radius: 3px;
-  background: var(--paper);
+  background: var(--bubble);
   transform: skewY(-32deg) rotate(12deg);
 }
 
 .bubble-label {
   position: relative;
-  color: #0a6b43;
+  color: var(--bubble-label);
   font-size: 18px;
   font-weight: 700;
   line-height: 1.2;
@@ -219,7 +258,7 @@ button {
     border: 1px solid var(--line);
     border-radius: 12px;
     background: var(--field);
-    color: var(--paper);
+    color: var(--text);
     font: inherit;
     font-size: 16px;
   }
@@ -232,15 +271,15 @@ button {
 }
 
 .problem {
-  color: #ffa79c;
+  color: var(--problem);
 }
 
 .join-submit {
   margin-top: 6px;
   min-height: 52px;
   border-radius: 12px;
-  background: var(--green);
-  color: #ffffff;
+  background: var(--action);
+  color: var(--on-action);
   font-size: 17px;
   font-weight: 700;
 }
@@ -252,7 +291,7 @@ button {
   border-radius: 12px;
   display: grid;
   place-items: center;
-  color: var(--paper);
+  color: var(--text);
   font-weight: 700;
   text-decoration: none;
 }
@@ -273,8 +312,8 @@ button {
     min-height: 52px;
     padding: 0 28px;
     border-radius: 12px;
-    background: var(--green);
-    color: #ffffff;
+    background: var(--action);
+    color: var(--on-action);
     font-size: 17px;
     font-weight: 700;
   }
@@ -295,13 +334,13 @@ button {
   position: absolute;
   inset: -80px;
   filter: blur(70px) saturate(1.5);
-  opacity: 0.62;
+  opacity: var(--glow);
 
   > * {
     display: block;
     width: 100%;
     aspect-ratio: 16 / 9;
-    background: #0d1012;
+    background: var(--media);
   }
 }
 
@@ -328,7 +367,7 @@ button {
     min-width: 0;
     display: flex;
     flex-direction: column;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid var(--edge);
     border-radius: 18px;
     overflow: hidden;
     background: var(--panel);
@@ -365,14 +404,14 @@ button {
   min-width: 0;
   border-radius: 16px;
   overflow: hidden;
-  background: #14161d;
-  box-shadow: 0 12px 32px rgba(8, 9, 14, 0.4);
+  background: var(--media);
+  box-shadow: 0 12px 32px var(--shadow);
 
   > video {
     display: block;
     width: 100%;
     aspect-ratio: 16 / 9;
-    background: #0d1012;
+    background: var(--media);
   }
 }
 
@@ -403,7 +442,7 @@ button {
   }
 
   span {
-    color: #bcc0ce;
+    color: var(--soft);
     max-width: 34ch;
   }
 }
@@ -412,7 +451,7 @@ button {
   position: absolute;
   left: 12px;
   top: 12px;
-  background: var(--ink);
+  background: var(--page);
   border-radius: 10px;
   padding: 8px 14px;
   font-weight: 600;
@@ -427,7 +466,7 @@ button {
   align-items: center;
   gap: 4px;
   padding: 3px 4px 3px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--edge);
   border-radius: 12px;
   background: var(--bar);
   backdrop-filter: var(--frost);
@@ -437,7 +476,7 @@ button {
     min-width: 56px;
     height: 44px;
     margin: 0;
-    accent-color: var(--mint);
+    accent-color: var(--accent);
     cursor: pointer;
   }
 }
@@ -505,7 +544,7 @@ button {
   aspect-ratio: 16 / 9;
   border-radius: 14px;
   overflow: hidden;
-  background: #14161d;
+  background: var(--media);
 
   [data-alone="true"] > & {
     max-width: 300px;
@@ -518,7 +557,7 @@ button {
     transform: translate(-50%, -50%);
     min-height: 44px;
     padding: 0 18px;
-    border: 1px solid rgba(255, 255, 255, 0.28);
+    border: 1px solid var(--edge);
     border-radius: 12px;
     background: var(--bar);
     backdrop-filter: var(--frost);
@@ -544,7 +583,7 @@ button {
   box-sizing: border-box;
   padding: 3px 9px;
   border-radius: 8px;
-  background: rgba(20, 22, 29, 0.86);
+  background: var(--bar);
   font-size: 13px;
   font-weight: 600;
 }
@@ -553,7 +592,7 @@ button {
   align-self: center;
   max-width: 520px;
   padding: 40px 36px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--edge);
   border-radius: 20px;
   background: var(--panel);
   backdrop-filter: var(--frost);
@@ -585,8 +624,8 @@ button {
     min-height: 48px;
     padding: 0 24px;
     border-radius: 12px;
-    background: var(--green);
-    color: #ffffff;
+    background: var(--action);
+    color: var(--on-action);
     font-size: 16px;
     font-weight: 700;
   }
@@ -599,11 +638,11 @@ button {
   gap: 4px 14px;
   padding: 6px 6px 6px 18px;
   border-radius: 14px;
-  background: #ffcb2e;
-  color: #1b1a12;
+  background: var(--scar);
+  color: var(--on-action);
 
   &[data-paused="true"] {
-    background: #c9cdd8;
+    background: #cfc4bd;
   }
 
   strong {
@@ -614,16 +653,16 @@ button {
   button {
     min-height: 44px;
     padding: 0 14px;
-    border: 1px solid #1b1a12;
+    border: 1px solid var(--on-action);
     border-radius: 10px;
-    color: #1b1a12;
+    color: var(--on-action);
     font-weight: 700;
   }
 
   .own-stop {
     padding: 0 16px;
     border: 0;
-    background: #1b1a12;
+    background: var(--on-action);
     color: #ffffff;
   }
 }
@@ -652,17 +691,17 @@ button {
   justify-content: center;
   gap: 6px;
   padding: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--edge);
   border-radius: 18px;
   background: var(--panel);
   backdrop-filter: var(--frost);
-  box-shadow: 0 10px 28px rgba(8, 9, 14, 0.4);
+  box-shadow: 0 10px 28px var(--shadow);
 
   button {
     min-height: 48px;
     padding: 0 16px;
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--raise);
     font-weight: 600;
     display: flex;
     align-items: center;
@@ -671,17 +710,18 @@ button {
 
   .main-action,
   .leave {
-    color: #ffffff;
     font-weight: 700;
   }
 
   .main-action {
     padding: 0 18px;
-    background: var(--green);
+    background: var(--action);
+    color: var(--on-action);
   }
 
   .leave {
     background: var(--red);
+    color: #ffffff;
   }
 }
 
@@ -691,10 +731,10 @@ button {
   justify-content: space-between;
   gap: 10px;
   padding: 14px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid var(--edge);
 
   .icon-button {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--raise);
   }
 }
 
@@ -724,7 +764,7 @@ button {
     border-radius: 10px;
 
     &[data-watching="true"] {
-      background: rgba(255, 255, 255, 0.1);
+      background: var(--raise);
     }
   }
 
@@ -775,15 +815,15 @@ button {
 
 .me {
   padding: 8px;
-  background: rgba(14, 16, 22, 0.5);
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--sunken);
+  border-top: 1px solid var(--edge);
 
   > button {
     width: 100%;
     min-height: 44px;
     padding: 0 8px;
     border-radius: 10px;
-    color: #7fe0b4;
+    color: var(--accent);
     font-weight: 600;
     text-align: left;
     display: flex;
@@ -792,7 +832,6 @@ button {
   }
 
   .avatar {
-    color: inherit;
     font-size: inherit;
   }
 }
@@ -809,7 +848,7 @@ button {
   max-width: 560px;
   max-height: none;
   margin: 72px auto;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--edge);
   border-radius: 20px;
   background: var(--window);
   backdrop-filter: var(--frost);
@@ -824,7 +863,7 @@ button {
   }
 
   &::backdrop {
-    background: rgba(12, 13, 19, 0.6);
+    background: var(--shade);
   }
 
   h2 {
@@ -857,7 +896,7 @@ button {
     min-height: 44px;
     padding: 0 16px;
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--raise);
     font-weight: 600;
   }
 }

@@ -4,7 +4,7 @@ import { useId } from "react";
 
 import { version } from "../package.json";
 import { Modal } from "./modal.tsx";
-import type { Preferences } from "./preferences.ts";
+import { type Preferences, type Theme, THEMES } from "./preferences.ts";
 import { SHORTCUT } from "./shortcut.ts";
 
 const LANGUAGES: Record<Locale, string> = { "pt-BR": "Português (Brasil)", en: "English" };
@@ -30,6 +30,20 @@ export function Settings({ preferences, onChange, onClose }: SettingsProps) {
           {Object.entries(LANGUAGES).map(([locale, name]) => (
             <option key={locale} value={locale}>
               {name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="field">
+        <label htmlFor={`${id}-theme`}>{t("settings_theme")}</label>
+        <select
+          id={`${id}-theme`}
+          value={preferences.theme}
+          onChange={(event) => onChange({ theme: event.target.value as Theme })}
+        >
+          {THEMES.map((theme) => (
+            <option key={theme} value={theme}>
+              {t(`theme_${theme}`)}
             </option>
           ))}
         </select>

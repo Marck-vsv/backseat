@@ -2,7 +2,7 @@ import "@backseat/ui/styles.css";
 import "./styles.css";
 
 import { I18nProvider } from "@backseat/ui";
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode, useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./app.tsx";
@@ -10,9 +10,11 @@ import { loadPreferences, savePreferences } from "./preferences.ts";
 
 function Root() {
   const [preferences, setPreferences] = useState(loadPreferences);
-  useEffect(() => {
+  // Before painting, so that the other theme never shows.
+  useLayoutEffect(() => {
     savePreferences(preferences);
     document.documentElement.dataset.glass = preferences.glass ? "on" : "off";
+    document.documentElement.dataset.theme = preferences.theme;
   }, [preferences]);
   return (
     <I18nProvider locale={preferences.locale}>

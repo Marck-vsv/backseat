@@ -1,7 +1,7 @@
 [data-glass="off"] {
-  --panel: #262936;
-  --bar: #1b1d26;
-  --window: #262936;
+  --panel: light-dark(#f3ebe9, #2f2e33);
+  --bar: light-dark(#f7f2ef, #1e1d21);
+  --window: light-dark(#f3ebe9, #2f2e33);
   --frost: none;
 }
 
@@ -31,7 +31,7 @@
   align-items: center;
   gap: 10px;
   padding-left: 16px;
-  background: #161821;
+  background: var(--title-bar);
   user-select: none;
 
   > svg {
@@ -69,12 +69,12 @@
 
 .filled {
   border-radius: 12px;
-  background: var(--green);
-  color: #ffffff;
+  background: var(--action);
+  color: var(--on-action);
   font-weight: 700;
 
   &:disabled {
-    background: #3d4153;
+    background: var(--disabled);
     color: var(--soft);
     cursor: not-allowed;
   }
@@ -100,7 +100,7 @@
     box-sizing: border-box;
     border: 1px solid var(--line);
     border-radius: 12px;
-    color: var(--paper);
+    color: var(--text);
     font: inherit;
   }
 
@@ -131,7 +131,7 @@
   max-width: 460px;
   box-sizing: border-box;
   padding: 36px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--edge);
   border-radius: 22px;
   background: var(--window);
   backdrop-filter: var(--frost);
@@ -164,7 +164,7 @@
 
 .home-link {
   padding-top: 22px;
-  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  border-top: 1px solid var(--edge);
 }
 
 .home-link-row {
@@ -199,7 +199,7 @@
   border: 0;
   box-sizing: border-box;
   overflow: auto;
-  background: rgba(12, 13, 19, 0.6);
+  background: var(--shade);
   color: inherit;
 
   &::backdrop {
@@ -223,7 +223,7 @@
 
   select {
     padding: 0 12px;
-    background: var(--ink);
+    background: var(--field);
     font-size: 16px;
   }
 }
@@ -233,7 +233,7 @@
   margin: 0 auto;
   box-sizing: border-box;
   padding: 24px 28px 28px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--edge);
   border-radius: 20px;
   background: var(--window);
   backdrop-filter: var(--frost);
@@ -270,7 +270,7 @@
   input {
     flex: 1 1 240px;
     min-width: 0;
-    background: var(--ink);
+    background: var(--field);
   }
 
   button {
@@ -284,19 +284,19 @@
   align-items: center;
   gap: 12px;
   padding-top: 16px;
-  border-top: 1px solid #565c72;
+  border-top: 1px solid var(--edge);
 
   input {
     width: 22px;
     height: 22px;
     margin: 0;
-    accent-color: var(--mint);
+    accent-color: var(--accent);
   }
 
   kbd {
     padding: 8px 12px;
     border-radius: 6px;
-    background: #3d4153;
+    background: var(--disabled);
     font-family: var(--mono);
     font-size: 14px;
     font-weight: 600;
@@ -314,7 +314,7 @@ label.setting {
 
 .setting-name {
   display: block;
-  color: var(--paper);
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -329,15 +329,11 @@ label.setting {
   margin: 0 auto;
   box-sizing: border-box;
   padding: 20px 28px 22px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--edge);
   border-radius: 22px;
-  background: rgba(38, 42, 57, 0.82);
+  background: var(--window);
   backdrop-filter: var(--frost);
   line-height: 1.35;
-
-  [data-glass="off"] & {
-    background: var(--window);
-  }
 }
 
 .picker-title {
@@ -381,7 +377,7 @@ label.setting {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
-  background: #0d1012;
+  background: var(--media);
 }
 
 .picker-preview {
@@ -389,8 +385,8 @@ label.setting {
   border-radius: 16px;
   overflow: hidden;
   aspect-ratio: 16 / 9;
-  background: #0d1012;
-  box-shadow: 0 10px 28px rgba(8, 9, 14, 0.4);
+  background: var(--media);
+  box-shadow: 0 10px 28px var(--shadow);
 }
 
 .picker-seeing {
@@ -398,15 +394,11 @@ label.setting {
   left: 12px;
   top: 12px;
   padding: 7px 13px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--edge);
   border-radius: 10px;
-  background: rgba(20, 22, 30, 0.72);
+  background: var(--bar);
   backdrop-filter: var(--frost);
   font-weight: 600;
-
-  [data-glass="off"] & {
-    background: var(--bar);
-  }
 }
 
 .picker-group {
@@ -426,13 +418,13 @@ label.setting {
     padding: 3px;
     border: 2px solid transparent;
     border-radius: 13px;
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--raise-low);
     font-size: 14px;
     font-weight: 600;
 
     &[aria-pressed="true"] {
-      border-color: var(--mint);
-      background: rgba(99, 211, 160, 0.16);
+      border-color: var(--accent);
+      background: var(--tint);
     }
   }
 
@@ -468,7 +460,7 @@ label.setting {
   gap: 3px;
   padding: 4px;
   border-radius: 14px;
-  background: rgba(14, 16, 22, 0.6);
+  background: var(--sunken);
 
   button {
     border-radius: 10px;
@@ -477,7 +469,7 @@ label.setting {
 
 .picker-sound {
   &[data-missing="true"] {
-    box-shadow: 0 0 0 2px #ffcb2e;
+    box-shadow: 0 0 0 2px var(--action);
   }
 
   button {
@@ -489,8 +481,8 @@ label.setting {
     white-space: nowrap;
 
     &[aria-pressed="true"] {
-      background: var(--paper);
-      color: var(--ink);
+      background: var(--bubble);
+      color: var(--on-bubble);
     }
   }
 }
@@ -509,7 +501,7 @@ label.setting {
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--raise-low);
   color: var(--soft);
   display: grid;
   place-items: center;
@@ -533,14 +525,14 @@ label.setting {
   box-sizing: border-box;
   padding: 11px 14px;
   border-radius: 14px;
-  background: rgba(14, 16, 22, 0.45);
+  background: var(--sunken);
   color: var(--softer);
   display: flex;
   align-items: center;
 
   &[data-warning="true"] {
-    background: #40360f;
-    color: #fff1c2;
+    background: light-dark(#f3dfb4, #40331a);
+    color: light-dark(#4a3208, #f7e3b4);
   }
 }
 
@@ -552,7 +544,7 @@ label.setting {
   gap: 12px;
   margin-top: 18px;
   padding-top: 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  border-top: 1px solid var(--edge);
 }
 
 .picker-quality {
@@ -564,7 +556,7 @@ label.setting {
     line-height: 1.2;
 
     &[aria-pressed="true"] {
-      background: #4a4f63;
+      background: light-dark(#fbf7f5, #57565b);
     }
   }
 }
@@ -596,8 +588,8 @@ label.setting {
   padding: 14px 22px;
   border: 0;
   border-radius: 12px;
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--bubble);
+  color: var(--on-bubble);
   font-weight: 700;
   white-space: nowrap;
 }

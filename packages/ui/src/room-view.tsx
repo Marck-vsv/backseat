@@ -17,7 +17,7 @@ import {
 } from "./icons.tsx";
 import { Tile } from "./tile.tsx";
 
-const MY_COLOR = "#0A7D4D";
+const MY_COLOR = "var(--me)";
 const COLORS = ["#A4506C", "#36739B", "#86672F", "#5C6788"];
 
 /** What the person is transmitting. */

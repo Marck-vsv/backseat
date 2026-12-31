@@ -85,7 +85,7 @@ export const SettingsIcon = () => (
 );
 
 export const KeyIcon = () => (
-  <Icon size={30} color="#FFCB2E">
+  <Icon size={30} color="var(--accent)">
     <circle cx="8" cy="15" r="4" />
     <path d="M11 12 L20 3 M16 7 L19 10" />
   </Icon>
@@ -100,9 +100,9 @@ export const LockIcon = () => (
 
 export const Logo = ({ size = 26 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M5 2 H19 Q23 2 23 6 V14 Q23 18 19 18 H12 L6 23 V18 H5 Q1 18 1 14 V6 Q1 2 5 2 Z" fill="#0A7D4D" />
-    <path d="M8.5 6.8 V13.2 M5.3 10 H11.7" stroke="#FFFFFF" strokeWidth="2.4" />
-    <circle cx="15.6" cy="11.8" r="1.6" fill="#FFFFFF" />
-    <circle cx="18.8" cy="8.2" r="1.6" fill="#FFFFFF" />
+    <path d="M5 2 H19 Q23 2 23 6 V14 Q23 18 19 18 H12 L6 23 V18 H5 Q1 18 1 14 V6 Q1 2 5 2 Z" fill="var(--action)" />
+    <path d="M8.5 6.8 V13.2 M5.3 10 H11.7" stroke="var(--on-action)" strokeWidth="2.4" />
+    <circle cx="15.6" cy="11.8" r="1.6" fill="var(--on-action)" />
+    <circle cx="18.8" cy="8.2" r="1.6" fill="var(--on-action)" />
   </svg>
 );
