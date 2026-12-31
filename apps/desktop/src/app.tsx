@@ -24,6 +24,8 @@ import { updateEngine, Updates } from "./updates.ts";
 const PREVIEW = { large: { detail: 1280, every: 150 }, small: { detail: 480, every: 1000 } };
 /** Time to say goodbye to the server when the window closes. */
 const GOODBYE = 1000;
+/** Some people leave the app open for days. */
+const UPDATE_SEARCH_EVERY = 30 * 60 * 1000;
 
 interface Stay extends Entered {
   transmission: Transmission;
@@ -138,6 +140,11 @@ export function App({ preferences, onPreferences }: AppProps) {
     const links = listen<string[]>("deep-link://new-url", ({ payload }) => void openLinks(payload));
     return () => void links.then((stop) => stop());
   }, [openLinks, updates]);
+
+  useEffect(() => {
+    const timer = setInterval(() => void updates.searchQuietly(), UPDATE_SEARCH_EVERY);
+    return () => clearInterval(timer);
+  }, [updates]);
 
   const copyLink = async () => {
     if (!stay) return;

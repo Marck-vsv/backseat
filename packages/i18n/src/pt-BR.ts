@@ -113,7 +113,7 @@ export const ptBR: Messages = {
   settings_sound: "Sempre fora do som",
   settings_sound_text: "Discord e o próprio Backseat. Isso não muda, para não dar eco.",
   settings_version: "Versão {version}",
-  update_idle: "O app procura atualizações ao abrir.",
+  update_idle: "O app procura atualizações sozinho.",
   update_searching: "Procurando atualização",
   update_newest: "Você já tem a versão mais nova.",
   update_found: "A versão {version} saiu. O app fecha e abre de novo para atualizar.",

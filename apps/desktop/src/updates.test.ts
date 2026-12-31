@@ -71,6 +71,36 @@ test("only says that it failed to whoever asked", async () => {
   assert.equal(updates.getState().step, "unreachable");
 });
 
+test("keeps looking: shows what comes out later, and hides what was held", async () => {
+  const answers = [null, "0.2.0", "0.3.0", undefined, null];
+  const seen: (string | undefined)[] = [];
+  const { updates } = setUp({
+    find: async () => {
+      const answer = answers.shift();
+      if (answer === undefined) throw "unreachable";
+      return answer;
+    },
+  });
+  while (answers.length) {
+    await updates.searchQuietly();
+    seen.push(updates.getState().version);
+  }
+  // Being offline for a moment changes nothing.
+  assert.deepEqual(seen, [undefined, "0.2.0", "0.3.0", "0.3.0", undefined]);
+  assert.equal(updates.getState().step, "idle");
+});
+
+test("looking quietly does not get in the way of a download", async () => {
+  let finish = (_: boolean) => {};
+  const { updates } = setUp({ download: () => new Promise((resolve) => (finish = resolve)) });
+  await updates.search();
+  const installing = updates.install();
+  await updates.searchQuietly();
+  assert.equal(updates.getState().step, "downloading");
+  finish(true);
+  await installing;
+});
+
 test("says when the update was refused, and lets the person search again", async () => {
   const { updates } = setUp({ download: () => Promise.reject("refused") });
   await updates.search();

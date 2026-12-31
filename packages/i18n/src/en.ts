@@ -113,7 +113,7 @@ export const en = {
   settings_sound_text:
     "Discord and Backseat itself. This doesn't change, so there is no echo.",
   settings_version: "Version {version}",
-  update_idle: "The app looks for updates when it opens.",
+  update_idle: "The app looks for updates on its own.",
   update_searching: "Looking for an update",
   update_newest: "You already have the newest version.",
   update_found: "Version {version} is out. The app closes and opens again to update.",

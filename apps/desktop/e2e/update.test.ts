@@ -170,6 +170,26 @@ test("says that there is a new version when it opens", async () => {
   await app.screenshot({ path: `${shots}update-found.png` });
 });
 
+test("keeps looking while it is open", async () => {
+  release("hold", NEW);
+  await app.clock.install();
+  await app.reload();
+  await app.getByLabel("Seu nome na sala").fill("Duda");
+  await app.waitForTimeout(500);
+  const offer = button(`Atualizar para a ${NEW}`);
+  assert.equal(await offer.count(), 0);
+  release("resume", NEW);
+  await app.clock.fastForward("30:00");
+  await offer.waitFor();
+  release("hold", NEW);
+  await app.clock.fastForward("30:00");
+  await offer.waitFor({ state: "detached" });
+  release("resume", NEW);
+  await app.clock.fastForward("30:00");
+  await offer.waitFor();
+  await button("Ajustes").click();
+});
+
 test("does not install a version held after it was found", async () => {
   release("hold", NEW);
   await button("Atualizar agora").click();

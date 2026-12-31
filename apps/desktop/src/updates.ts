@@ -58,10 +58,14 @@ export class Updates {
     }
   }
 
-  /** For when nobody asked: only what was found matters. */
+  /** For when nobody asked: only what changes what can be installed matters. */
   async searchQuietly(): Promise<void> {
-    const version = await this.#engine.find().catch(() => null);
-    if (version && this.#state.step === "idle") this.#set({ step: "found", version });
+    if (this.#isBusy()) return;
+    const version = await this.#engine.find().catch(() => undefined);
+    if (version === undefined || this.#isBusy()) return;
+    if (version) this.#set({ step: "found", version });
+    // Held after it was found.
+    else if (this.#state.step === "found") this.#set({ step: "idle" });
   }
 
   async install(): Promise<void> {
