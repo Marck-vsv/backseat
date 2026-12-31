@@ -106,7 +106,7 @@ for (const [scheme, route] of [["turn:", "udp"], ["turns:", "tls"]] as const) {
 }
 
 test("serves the page at any code, and keeps the inside closed", async () => {
-  const page = await fetch(`${WEB_URL}/K7M2-QP9X`);
+  const page = await fetch(`${WEB_URL}/join/K7M2-QP9X`);
   assert.equal(page.status, 200);
   assert.match(await page.text(), /<div id="root">/);
   assert.equal(page.headers.get("cache-control"), "no-cache");
@@ -163,7 +163,7 @@ test("no log has a room code or a token, even when something fails", async () =>
   assert.equal(signal.status, 502);
   const logs = compose("logs", "--no-color");
   assert.match(logs, /http\.log\.error/);
-  const code = new URL(link).pathname.slice(1);
+  const code = new URL(link).pathname.replace("/join/", "");
   for (const private_ of [secret, "access_token", code, code.replace("-", "")]) {
     assert.ok(!logs.includes(private_), `found ${private_}`);
   }

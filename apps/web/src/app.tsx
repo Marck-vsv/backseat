@@ -14,7 +14,15 @@ import E2eeWorker from "livekit-client/e2ee-worker?worker";
 const API_URL = "/api";
 const NAME = "backseat.name";
 
-const codeInAddress = () => readCode(location.pathname);
+const pathOf = (code: string) => `/join/${code}`;
+
+/** Rooms used to be at the root, and the first app still makes those links. */
+const OLD_PATH = /^\/[0-9a-z]{4}-[0-9a-z]{4}\/?$/i;
+
+function codeInAddress(): string | undefined {
+  const { pathname } = location;
+  return pathname.startsWith("/join/") || OLD_PATH.test(pathname) ? readCode(pathname) : undefined;
+}
 
 export function App() {
   const [code, setCode] = useState(codeInAddress);
@@ -44,7 +52,10 @@ export function App() {
   }, [entered]);
 
   const enter = async (code: string, name: string) => {
-    if (codeInAddress() !== code) history.pushState(null, "", `/${code}`);
+    if (location.pathname !== pathOf(code)) {
+      const same = codeInAddress() === code;
+      history[same ? "replaceState" : "pushState"](null, "", pathOf(code));
+    }
     setCode(code);
     setName(name);
     setBusy(true);

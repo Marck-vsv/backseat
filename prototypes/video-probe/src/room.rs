@@ -66,7 +66,7 @@ pub fn run(
         Ok::<_, String>(publisher)
     })?;
     println!("VOCÊ ESTÁ TRANSMITINDO. Sala {}", joined.code);
-    println!("Assista em {web}/{}", joined.code);
+    println!("Assista em {web}/join/{}", joined.code);
     let presence = Presence {
         socket,
         sender,

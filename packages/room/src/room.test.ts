@@ -6,6 +6,7 @@ import { loadVolume, saveVolume } from "./volume.ts";
 
 test("takes the code out of a pasted link", () => {
   for (const text of [
+    "https://backseat.example/join/K7M2-QP9X",
     "https://backseat.example/K7M2-QP9X",
     "https://backseat.example/k7m2qp9x/?a=1",
     "backseat://K7M2-QP9X",
@@ -14,7 +15,7 @@ test("takes the code out of a pasted link", () => {
   ]) {
     assert.equal(readCode(text), "K7M2-QP9X", text);
   }
-  for (const text of ["", "/", "K7M2-QP9", "K7M2-QP9XZ", "https://backseat.example/"]) {
+  for (const text of ["", "/", "K7M2-QP9", "K7M2-QP9XZ", "https://backseat.example/", "https://backseat.example/join/"]) {
     assert.equal(readCode(text), undefined, text);
   }
 });

@@ -197,8 +197,17 @@ test("takes a pasted link, and offers the app", async () => {
   await page.getByRole("button", { name: "Sair" }).click();
   await page.getByRole("button", { name: "Entrar de novo" }).click();
   const app = page.getByRole("link", { name: "Abrir no aplicativo" });
-  assert.equal(await app.getAttribute("href"), `backseat://${new URL(link).pathname.slice(1)}`);
+  assert.equal(await app.getAttribute("href"), `backseat://${new URL(link).pathname.replace("/join/", "")}`);
   await page.screenshot({ path: `${shots}join.png` });
+  await page.context().close();
+});
+
+test("still opens the links that the first app made", async () => {
+  const page = await open(link.replace("/join/", "/"));
+  await page.getByLabel("Seu nome").fill("Bia");
+  await page.getByRole("button", { name: "Entrar na sala" }).click();
+  await seesThePattern(page);
+  assert.equal(page.url(), link);
   await page.context().close();
 });
 
@@ -207,7 +216,7 @@ test("tells that the room has closed, in both languages", async () => {
     ["pt-BR", "Seu nome na sala", "Entrar na sala", "Esta sala já fechou"],
     ["en-US", "Your name in the room", "Enter the room", "This room has closed"],
   ] as const) {
-    const page = await open(`${WEB_URL}/0000-0000`, { locale });
+    const page = await open(`${WEB_URL}/join/0000-0000`, { locale });
     await page.getByRole("button", { name: submit }).click();
     await page.getByRole("alert").waitFor();
     await page.getByLabel(name).fill("Bia");
