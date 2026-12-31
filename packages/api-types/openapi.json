@@ -9,6 +9,16 @@
     "version": "0.0.0"
   },
   "paths": {
+    "/download": {
+      "get": {
+        "summary": "The installer of the newest version, for whoever does not have the app.",
+        "operationId": "download",
+        "responses": {
+          "307": {},
+          "404": {}
+        }
+      }
+    },
     "/health": {
       "get": {
         "operationId": "health",

@@ -98,6 +98,7 @@ fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(http::leave_room))
         .routes(routes!(http::renew_media))
         .routes(routes!(http::find_update))
+        .routes(routes!(http::download))
         .routes(routes!(socket::connect))
 }
 

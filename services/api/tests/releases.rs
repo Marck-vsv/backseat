@@ -79,6 +79,33 @@ async fn holds_a_bad_version_while_running(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "backseat_api::MIGRATIONS")]
+async fn downloads_the_newest_version_that_is_not_held(pool: PgPool) {
+    let address = start(pool.clone()).await;
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    let download = async || {
+        let url = format!("http://{address}/download");
+        let response = client.get(url).send().await.unwrap();
+        let location = response.headers().get("location");
+        location.map(|url| url.to_str().unwrap().to_owned())
+    };
+    assert_eq!(download().await, None);
+    add(&pool, "0.1.1").await;
+    add(&pool, "0.1.2").await;
+    assert_eq!(
+        download().await.as_deref(),
+        Some("https://example.com/0.1.2.exe")
+    );
+    releases::manage(&pool, &["hold", "0.1.2"]).await.unwrap();
+    assert_eq!(
+        download().await.as_deref(),
+        Some("https://example.com/0.1.1.exe")
+    );
+}
+
+#[sqlx::test(migrator = "backseat_api::MIGRATIONS")]
 async fn refuses_what_the_app_would_refuse(pool: PgPool) {
     let wrong = signature("0.1.1");
     for arguments in [

@@ -6,7 +6,7 @@ use axum::Json;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{ConnectInfo, Path, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use backseat_api_types::{
     Client, CreateRoom, ErrorBody, ErrorCode, JoinRoom, Joined, Media, Session, Update,
 };
@@ -192,6 +192,23 @@ pub async fn find_update(
         Ok(None) => Ok(StatusCode::NO_CONTENT.into_response()),
         Err(error) => {
             tracing::error!(%error, "could not look for updates");
+            Err(ErrorCode::Internal.into())
+        }
+    }
+}
+
+/// The installer of the newest version, for whoever does not have the app.
+#[utoipa::path(
+    get,
+    path = "/download",
+    responses((status = TEMPORARY_REDIRECT), (status = NOT_FOUND))
+)]
+pub async fn download(State(app): State<Arc<App>>) -> Result<Response, Failure> {
+    match releases::newer_than(&app.pool, &Version::new(0, 0, 0)).await {
+        Ok(Some(update)) => Ok(Redirect::temporary(&update.url).into_response()),
+        Ok(None) => Ok(StatusCode::NOT_FOUND.into_response()),
+        Err(error) => {
+            tracing::error!(%error, "could not look for the installer");
             Err(ErrorCode::Internal.into())
         }
     }
