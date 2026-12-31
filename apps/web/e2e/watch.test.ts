@@ -216,7 +216,7 @@ test("takes the whole screen on a phone, and only there", async () => {
 });
 
 test("takes a pasted link, and offers the app", async () => {
-  const page = await open(WEB_URL);
+  const page = await open(`${WEB_URL}/join`);
   await page.getByLabel("Seu nome na sala").fill("Bia");
   await page.getByRole("button", { name: "Entrar na sala" }).click();
   await page.getByText("Cole o link que seu amigo mandou.").waitFor();

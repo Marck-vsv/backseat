@@ -29,7 +29,7 @@ docker compose -f infra/compose.dev.yml up -d --wait
 npm run dev
 ```
 
-A página abre em `http://127.0.0.1:5173`. O banco é só de teste e perde tudo ao parar.
+A página das salas abre em `http://127.0.0.1:5173`, e a landing em `http://127.0.0.1:5174`. O banco é só de teste e perde tudo ao parar.
 
 Com isso no ar, abra o app em outro terminal:
 
@@ -92,8 +92,9 @@ Quando alguém sai, quem transmite cria outra chave de mídia e a envia só a qu
 | Pasta | O que faz | Estado |
 | --- | --- | --- |
 | `apps/desktop` | App para Windows, em Tauri: cria a sala, transmite e assiste | Funciona |
+| `apps/landing` | A página inicial: apresenta o app, baixa o instalador e leva até a sala | Funciona |
 | `apps/web` | Página para entrar pelo link e assistir | Funciona |
-| `packages/ui` | Telas em React, usadas pela página e pelo app | Funciona |
+| `packages/ui` | Telas em React, usadas pelas páginas e pelo app | Funciona |
 | `packages/room` | Entrada, reconexão, chaves e LiveKit, sem interface | Funciona |
 | `packages/e2ee` | Abre envelopes no navegador | Funciona |
 | `packages/i18n` | Textos em pt-BR e inglês | Funciona |
@@ -181,7 +182,7 @@ Tudo roda em uma máquina só, descrito em `infra/compose.yml`:
 
 | Contêiner | O que faz | Aberto para a internet |
 | --- | --- | --- |
-| `web` | Caddy: HTTPS, a página, e o repasse para a API e o LiveKit | 80 e 443 TCP |
+| `web` | Caddy: HTTPS, a landing na raiz, as salas nos outros endereços, e o repasse para a API e o LiveKit | 80 e 443 TCP |
 | `livekit` | Mídia e TURN | 7881 TCP, 7882 UDP e 443 UDP |
 | `api` | Salas, presença e envelopes | |
 | `postgres` | Banco | |
@@ -274,6 +275,8 @@ Sem pessoa nem sala como label.
 
 O app procura uma versão nova ao abrir e a cada 3 minutos, e mostra um botão na barra do topo. Ele também fica em Ajustes. A API responde qual versão cada app instala, e os instaladores ficam nos lançamentos do GitHub.
 
+Os botões de baixar da landing usam `/api/download`, que leva direto ao instalador da versão mais nova.
+
 - **Só instala o que a nossa chave assinou.** A assinatura cobre também o número da versão. Um servidor adulterado não consegue entregar outro programa, nem uma versão antiga com número novo.
 - **Quem transmite não é interrompido.** O instalador fecha o app. Por isso, a janela e o Rust recusam atualizar durante uma transmissão, mesmo pausada.
 - **O app pergunta de novo antes de baixar.** Uma versão interrompida depois do aviso não é instalada.
@@ -308,7 +311,7 @@ docker --context backseat compose -f infra/compose.yml exec api backseat-api rel
 docker --context backseat compose -f infra/compose.yml exec api backseat-api release hold 0.1.1
 ```
 
-Vale na hora, sem reiniciar a API. Quem ainda não atualizou recebe a versão anterior a ela, ou nada. `release resume` volta a oferecer, e `release` mostra a lista.
+Vale na hora, sem reiniciar a API. Quem ainda não atualizou, ou baixa pela landing, recebe a versão anterior a ela, ou nada. `release resume` volta a oferecer, e `release` mostra a lista.
 
 Quem já instalou não volta sozinho: publique o código anterior com um número maior.
 
@@ -359,7 +362,7 @@ Falta uma reserva para PC sem codificador na GPU.
 | `npm run check` | Tipos e este README | |
 | `npm test` | Sessão, chaves, volume e textos | |
 | `npm run build` e `npm run e2e` | Vídeo e som reais no Chrome | Windows, banco, LiveKit e o `video-probe` compilado com `--release` |
-| `npm run e2e:server` | A página e o servidor de verdade: TURN, limites, logs, reinício e backup | Windows, Docker e o `video-probe` compilado com `--release` |
+| `npm run e2e:server` | As páginas e o servidor de verdade: TURN, limites, logs, reinício e backup | Windows, Docker e o `video-probe` compilado com `--release` |
 | `npm run e2e:server -- app` | O app contra o servidor de verdade, por HTTPS | O mesmo, mais o `audio-probe` compilado com `--release` |
 | `npm run build` e `npm run e2e:update` | Um app de teste, com outro nome e uma chave temporária, se atualiza de verdade | Windows, banco e LiveKit |
 | `npm run build` e `npm run e2e:app` | O app de verdade: transmitir, pausar, trocar de fonte e não devolver o som dos amigos | O mesmo, mais o `audio-probe` compilado com `--release` |

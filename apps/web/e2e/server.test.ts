@@ -117,6 +117,26 @@ test("serves the page at any code, and keeps the inside closed", async () => {
   assert.equal(admin.status, 405);
 });
 
+test("serves the landing at the root, which leads to a room", async () => {
+  assert.match((await fetch(`${WEB_URL}/`)).headers.get("cache-control") ?? "", /no-cache/);
+  assert.equal((await fetch(`${WEB_URL}/landing/nope.js`)).status, 404);
+  const context = await browser.newContext({ locale: "pt-BR", ignoreHTTPSErrors: true });
+  const page = await context.newPage();
+  const problems: string[] = [];
+  page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
+  await page.goto(WEB_URL);
+  const field = page.getByLabel("Link ou código da sala");
+  await field.fill("oi");
+  await field.press("Enter");
+  await page.getByText("Cole o link que seu amigo mandou.").waitFor();
+  await field.fill(link);
+  await field.press("Enter");
+  await page.waitForURL(link);
+  await page.getByLabel("Seu nome na sala").waitFor();
+  assert.deepEqual(problems, []);
+  await context.close();
+});
+
 const publicKey = () => {
   const { publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   return publicKey.export({ format: "der", type: "spki" }).subarray(-65).toString("base64");
@@ -133,12 +153,16 @@ const join = (code: string, headers = {}) =>
 test("offers a version of the app, and stops at once when it is held", async () => {
   const release = (...args: string[]) => compose("exec", "-T", "api", "backseat-api", "release", ...args);
   const status = async () => (await fetch(`${WEB_URL}/api/updates/0.0.1`)).status;
+  const download = () => fetch(`${WEB_URL}/api/download`, { redirect: "manual" });
   assert.equal(await status(), 204);
+  assert.equal((await download()).status, 404);
   const comment = "trusted comment: timestamp:1\tfile:setup.exe\tversion:0.0.2\n";
   release("add", "0.0.2", "https://example.com/setup.exe", Buffer.from(comment).toString("base64"));
   assert.equal(await status(), 200);
+  assert.equal((await download()).headers.get("location"), "https://example.com/setup.exe");
   assert.match(release("hold", "0.0.2"), /0\.0\.2\theld/);
   assert.equal(await status(), 204);
+  assert.equal((await download()).status, 404);
 });
 
 test("a restart keeps the rooms, and the backup restores", async () => {

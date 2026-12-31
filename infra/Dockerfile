@@ -41,4 +41,5 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 FROM caddy:2.11.9-alpine AS web
 COPY --from=caddy /caddy /usr/bin/caddy
 COPY infra/Caddyfile /etc/caddy/Caddyfile
-COPY --from=page /src/apps/web/dist /srv
+COPY --from=page /src/apps/web/dist /srv/web
+COPY --from=page /src/apps/landing/dist /srv/landing

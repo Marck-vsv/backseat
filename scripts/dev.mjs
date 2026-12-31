@@ -13,7 +13,7 @@ const path = (relative) => fileURLToPath(new URL(relative, root));
 const livekit = path("prototypes/video-probe/.tools/livekit-server/livekit-server.exe");
 
 const OFFSET = Number(process.env.PORT_OFFSET ?? 0);
-const PORTS = { database: 5433, livekit: 7880 + OFFSET, api: 8080 + OFFSET, web: 5173 + OFFSET };
+const PORTS = { database: 5433, livekit: 7880 + OFFSET, api: 8080 + OFFSET, web: 5173 + OFFSET, landing: 5174 + OFFSET };
 /** Set by scripts/e2e-server.mjs, which has already started everything in containers. */
 const SERVER = process.env.E2E_SERVER;
 export const WEB_URL = SERVER ?? `http://127.0.0.1:${PORTS.web}`;
@@ -43,14 +43,15 @@ async function waitFor(name, process) {
   }
 }
 
-/** `webCommand` is `dev`, or `preview` to serve what `npm run build` made. */
+/** `webCommand` is `dev`, or `preview` to serve what `npm run build` made, without the landing. */
 export async function startServices(webCommand) {
   if (SERVER) return () => {};
   if (!(await isOpen(PORTS.database))) {
     throw new Error("the test database is down: docker compose -f infra/compose.dev.yml up -d");
   }
   if (!existsSync(livekit)) throw new Error(`${livekit} is missing`);
-  for (const name of ["livekit", "api", "web"]) {
+  const pages = webCommand === "dev" ? ["web", "landing"] : ["web"];
+  for (const name of ["livekit", "api", ...pages]) {
     if (await isOpen(PORTS[name])) throw new Error(`port ${PORTS[name]} (${name}) is in use`);
   }
   const running = [];
@@ -82,10 +83,12 @@ rtc: { tcp_port: 0, udp_port: ${PORTS.livekit + 2}, ips: { includes: [${address}
           LIVEKIT_API_SECRET: "secret",
         },
       }),
-      start("web", process.execPath, [path("node_modules/vite/bin/vite.js"), webCommand, "--port", String(PORTS.web)], {
-        cwd: path("apps/web"),
-        env: { ...process.env, API_URL },
-      }),
+      ...pages.map((name) =>
+        start(name, process.execPath, [path("node_modules/vite/bin/vite.js"), webCommand, "--port", String(PORTS[name])], {
+          cwd: path(`apps/${name}`),
+          env: { ...process.env, API_URL, WEB_URL },
+        }),
+      ),
     ]);
   } catch (error) {
     stop();
@@ -103,5 +106,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     stop();
     process.exit();
   });
-  console.log(`Page: ${WEB_URL}\nStop with Ctrl+C`);
+  console.log(`Rooms: ${WEB_URL}\nLanding: http://127.0.0.1:${PORTS.landing}\nStop with Ctrl+C`);
 }

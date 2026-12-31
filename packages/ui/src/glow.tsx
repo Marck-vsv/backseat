@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { Game } from "./scene.tsx";
+import { Game } from "./game.tsx";
 
 const INTERVAL = 500;
 
