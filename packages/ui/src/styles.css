@@ -481,6 +481,20 @@ button {
   }
 }
 
+/* Out of the way of the picture. Without a mouse, there would be no way to call it back. */
+@media (hover: hover) {
+  .tile-bar {
+    opacity: 0;
+    transition: opacity 150ms;
+  }
+
+  .tile:hover > .tile-bar,
+  .tile:active > .tile-bar,
+  .tile-bar:has(:focus-visible) {
+    opacity: 1;
+  }
+}
+
 .tile-text {
   flex: 1;
   min-width: 0;

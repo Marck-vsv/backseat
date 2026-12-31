@@ -136,6 +136,29 @@ test("watches by the link, with picture and sound", async () => {
   await page.context().close();
 });
 
+test("the controls of a screen only cover it when they are needed", async () => {
+  const page = await enter("Bia");
+  await seesThePattern(page);
+  const shows = (opacity: string) =>
+    page.waitForFunction((opacity) => {
+      const bar = document.querySelector(".tile-bar");
+      return !!bar && getComputedStyle(bar).opacity === opacity;
+    }, opacity);
+  await page.mouse.move(1, 1);
+  await shows("0");
+  await page.screenshot({ path: `${shots}room-clear.png` });
+  await page.locator(".tile").hover();
+  await shows("1");
+  await page.screenshot({ path: `${shots}room-hover.png` });
+  // A click must not leave them there after the mouse goes away.
+  await page.getByRole("button", { name: "Silenciar Ana" }).click();
+  await page.mouse.move(1, 1);
+  await shows("0");
+  await page.keyboard.press("Tab");
+  await shows("1");
+  await page.context().close();
+});
+
 test("the picture survives a key change when someone leaves", async () => {
   const [stays, leaves] = await Promise.all([enter("Bia"), enter("Caio")]);
   await Promise.all([seesThePattern(stays), seesThePattern(leaves)]);
@@ -166,6 +189,8 @@ test("takes the whole screen on a phone, and only there", async () => {
   const isFull = (page: Page) => page.evaluate(() => document.fullscreenElement?.className === "tile");
   const onPhone = await enter("Bia", phone);
   await seesThePattern(onPhone);
+  // There is no mouse to call the controls back.
+  assert.equal(await onPhone.locator(".tile-bar").evaluate((bar) => getComputedStyle(bar).opacity), "1");
   await onPhone.getByRole("button", { name: "Ampliar a transmissão de Ana" }).tap();
   const reduce = { name: "Reduzir a transmissão de Ana" };
   await onPhone.getByRole("button", reduce).waitFor();
