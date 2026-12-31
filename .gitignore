@@ -3,6 +3,7 @@ target/
 
 # Acompanhamento local, fora do repositório
 /STATUS.md
+/PROXIMAS-RELEASES.md
 
 # Ferramentas e pacotes baixados
 node_modules/
