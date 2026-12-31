@@ -44,6 +44,13 @@
   font-weight: 700;
 }
 
+.title-bar-update {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
 .title-bar-settings {
   height: 44px;
   padding: 0 14px;

@@ -133,13 +133,11 @@ export function App({ preferences, onPreferences }: AppProps) {
     if (!started.current) {
       started.current = true;
       void invoke<string[] | null>("plugin:deep-link|get_current").then(openLinks);
-      void updates.searchQuietly().then((version) => {
-        if (version) notify(latest.current.t("update_notice", { version }));
-      });
+      void updates.searchQuietly();
     }
     const links = listen<string[]>("deep-link://new-url", ({ payload }) => void openLinks(payload));
     return () => void links.then((stop) => stop());
-  }, [openLinks, updates, notify]);
+  }, [openLinks, updates]);
 
   const copyLink = async () => {
     if (!stay) return;
@@ -171,10 +169,21 @@ export function App({ preferences, onPreferences }: AppProps) {
     onCopyLink: () => void copyLink(),
     onSettings: () => setDialog("settings"),
   };
+  /** Settings shows how it went, but the bar has no room for that. */
+  const installFromBar = async () => {
+    await updates.install();
+    const { step } = updates.getState();
+    if (step !== "found") notify(t(`update_${step}`));
+  };
   const closeDialog = () => setDialog(undefined);
   return (
     <div className="window">
-      <TitleBar onSettings={stay ? undefined : () => setDialog("settings")} />
+      <TitleBar
+        onSettings={stay ? undefined : () => setDialog("settings")}
+        update={update}
+        transmitting={!!live}
+        onInstall={() => void installFromBar()}
+      />
       <div className="content">
         {stay ? (
           <RoomView

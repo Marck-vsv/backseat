@@ -1,14 +1,22 @@
 import { Logo, useI18n } from "@backseat/ui";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
+import type { UpdateState } from "./updates.ts";
+
 interface TitleBarProps {
   /** Absent inside a room, which has its own button. */
   onSettings: (() => void) | undefined;
+  update: UpdateState;
+  /** Hides the update, which would have to wait. */
+  transmitting: boolean;
+  onInstall(): void;
 }
 
-export function TitleBar({ onSettings }: TitleBarProps) {
+export function TitleBar({ onSettings, update, transmitting, onInstall }: TitleBarProps) {
   const { t } = useI18n();
   const appWindow = getCurrentWindow();
+  const { step, version = "" } = update;
+  const downloading = step === "downloading";
   const controls = [
     { label: t("window_minimize"), path: "M18 22 H28", act: () => appWindow.minimize() },
     { label: t("window_maximize"), path: "M18 17 H28 V27 H18 Z", act: () => appWindow.toggleMaximize() },
@@ -20,6 +28,17 @@ export function TitleBar({ onSettings }: TitleBarProps) {
       <span className="title-bar-name" data-tauri-drag-region>
         Backseat
       </span>
+      {(downloading || (step === "found" && !transmitting)) && (
+        <button
+          className="filled title-bar-update"
+          type="button"
+          title={t(`update_${step}`, { version })}
+          disabled={downloading}
+          onClick={onInstall}
+        >
+          {t(downloading ? "update_bar_downloading" : "update_bar", { version })}
+        </button>
+      )}
       {onSettings && (
         <button className="title-bar-settings" type="button" onClick={onSettings}>
           {t("settings")}

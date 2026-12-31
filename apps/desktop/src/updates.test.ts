@@ -23,7 +23,7 @@ function setUp(engine: Partial<UpdateEngine> = {}) {
 
 test("finds a version and leaves the room before installing it", async () => {
   const { updates, calls } = setUp();
-  assert.equal(await updates.searchQuietly(), "0.2.0");
+  await updates.searchQuietly();
   assert.deepEqual(updates.getState(), { step: "found", version: "0.2.0" });
   await updates.install();
   assert.deepEqual(calls, ["download", "leave", "install"]);
@@ -65,7 +65,7 @@ test("a version held after it was found is not installed", async () => {
 
 test("only says that it failed to whoever asked", async () => {
   const { updates } = setUp({ find: () => Promise.reject("unreachable") });
-  assert.equal(await updates.searchQuietly(), undefined);
+  await updates.searchQuietly();
   assert.equal(updates.getState().step, "idle");
   await updates.search();
   assert.equal(updates.getState().step, "unreachable");

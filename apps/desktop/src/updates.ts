@@ -59,11 +59,9 @@ export class Updates {
   }
 
   /** For when nobody asked: only what was found matters. */
-  async searchQuietly(): Promise<string | undefined> {
+  async searchQuietly(): Promise<void> {
     const version = await this.#engine.find().catch(() => null);
-    if (!version || this.#state.step !== "idle") return undefined;
-    this.#set({ step: "found", version });
-    return version;
+    if (version && this.#state.step === "idle") this.#set({ step: "found", version });
   }
 
   async install(): Promise<void> {
