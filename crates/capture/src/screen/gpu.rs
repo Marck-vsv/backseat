@@ -157,6 +157,11 @@ impl Gpu {
         Ok(gpu)
     }
 
+    /// Fails once the driver restarted, after which nothing made with this device works.
+    pub fn check(&self) -> Result<()> {
+        unsafe { self.device.GetDeviceRemovedReason() }
+    }
+
     pub fn texture(
         &self,
         size: Size,

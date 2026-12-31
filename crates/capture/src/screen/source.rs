@@ -93,9 +93,16 @@ impl ScreenCapture {
         use_frame: impl FnOnce(&ID3D11Texture2D) -> Result<T>,
     ) -> Result<Option<T>> {
         let mut newest = None;
-        while let Ok(frame) = self.pool.TryGetNextFrame() {
-            if let Some(old) = newest.replace(frame) {
-                old.Close()?;
+        loop {
+            match self.pool.TryGetNextFrame() {
+                Ok(frame) => {
+                    if let Some(old) = newest.replace(frame) {
+                        old.Close()?;
+                    }
+                }
+                // No image comes as an error with a success code.
+                Err(error) if error.code().is_ok() => break,
+                Err(error) => return Err(error),
             }
         }
         let Some(frame) = newest else {

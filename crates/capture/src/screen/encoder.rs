@@ -4,16 +4,22 @@
 #![allow(non_upper_case_globals)]
 
 use std::mem::ManuallyDrop;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::System::Variant::VARIANT;
-use windows::core::{GUID, Interface, PWSTR, Result};
+use windows::core::{Error, GUID, Interface, PWSTR, Result};
 
 use super::gpu::{Adapter, Gpu, Size};
 use super::h264;
+
+/// Even a busy card takes an image long before this. Past it, the encoder is not coming back.
+const STALL: Duration = Duration::from_secs(2);
 
 pub struct Settings {
     pub size: Size,
@@ -48,6 +54,8 @@ pub struct Encoder {
     codec: ICodecAPI,
     /// One message for each image the encoder is ready to take.
     ready: Receiver<()>,
+    last_accepted: Instant,
+    stopped: Arc<AtomicBool>,
     thread: Option<JoinHandle<Result<()>>>,
     frame_duration: i64,
 }
@@ -150,9 +158,19 @@ impl Encoder {
         transform: IMFTransform,
         codec: ICodecAPI,
         settings: &Settings,
-        output: impl FnMut(Encoded) + Send + 'static,
+        mut output: impl FnMut(Encoded) + Send + 'static,
     ) -> Result<Self> {
         let (accept, ready) = mpsc::channel();
+        let stopped = Arc::new(AtomicBool::new(false));
+        // A late frame would get in the middle of what the next encoder makes.
+        let output = {
+            let stopped = stopped.clone();
+            move |encoded| {
+                if !stopped.load(Relaxed) {
+                    output(encoded);
+                }
+            }
+        };
         let shared = Shared(transform.clone());
         unsafe {
             transform.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0)?;
@@ -167,15 +185,20 @@ impl Encoder {
             transform,
             codec,
             ready,
+            last_accepted: Instant::now(),
+            stopped,
             thread: Some(thread),
             frame_duration: 10_000_000 / settings.frame_rate as i64,
         })
     }
 
-    /// Returns `false` if the encoder is busy and the image was dropped.
+    /// Returns `false` if the encoder is busy and the image was dropped. Fails if it stopped
+    /// for good, which the driver does not always tell.
     pub fn encode(&mut self, image: &ID3D11Texture2D, time: i64) -> Result<bool> {
-        if self.ready.try_recv().is_err() {
-            return Ok(false);
+        match self.ready.try_recv() {
+            Ok(()) => self.last_accepted = Instant::now(),
+            Err(TryRecvError::Empty) if self.last_accepted.elapsed() < STALL => return Ok(false),
+            Err(_) => return Err(Error::new(MF_E_SHUTDOWN, "the encoder stopped")),
         }
         unsafe {
             let buffer = MFCreateDXGISurfaceBuffer(&ID3D11Texture2D::IID, image, 0, false)?;
@@ -211,6 +234,16 @@ impl Encoder {
         match self.thread.take().map(JoinHandle::join) {
             Some(Ok(result)) => result.map_err(|error| error.to_string()),
             _ => Err("the encoder thread died".into()),
+        }
+    }
+}
+
+impl Drop for Encoder {
+    /// Without this, one that was not finished would leave its thread waiting forever.
+    fn drop(&mut self) {
+        self.stopped.store(true, Relaxed);
+        if let Ok(shutdown) = self.transform.cast::<IMFShutdown>() {
+            let _ = unsafe { shutdown.Shutdown() };
         }
     }
 }
@@ -290,6 +323,7 @@ fn collect(
                 }
             }
             METransformDrainComplete => return Ok(()),
+            MEError => return unsafe { event.GetStatus()? }.ok(),
             _ => {}
         }
     }

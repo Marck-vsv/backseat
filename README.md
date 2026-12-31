@@ -341,6 +341,7 @@ O app captura, codifica na GPU com Media Foundation e entrega pronto ao LiveKit.
 - **Todo início de bloco H.264 precisa ter 4 bytes.** Com 3, o vídeo da Intel não decifra.
 - **Na Intel, o modo de baixa latência não sustenta 60 fps.** Desligado, o atraso é de cerca de 25 ms, contra 2,5 ms na NVIDIA.
 - **Em notebook híbrido, o DXGI pode dizer que o monitor é da placa errada.** A ligação real vem do `QueryDisplayConfig`. A NVIDIA só libera o codificador se o programa exporta `NvOptimusEnablement`.
+- **Captura e codificador podem parar sem dar erro.** A sala fica com a última imagem, e o som continua. Se o codificador passa 2 s sem aceitar imagem, ou o driver reinicia, o app reabre tudo. Sem imagem nova por 3 s, ele recomeça só a captura, porque uma tela parada parece igual. A espera dobra até 30 s enquanto a tela não muda. No Windows 10, a borda amarela pisca nesse recomeço.
 - **O cliente nativo do LiveKit não conecta mídia por 127.0.0.1.**
 - **Compilar o SDK exige `+crt-static` e caminhos curtos.** Por isso há uma só pasta de saída, na raiz.
 

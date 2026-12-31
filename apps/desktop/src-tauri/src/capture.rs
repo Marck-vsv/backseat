@@ -31,6 +31,9 @@ const MIN_BITRATE: u32 = 300_000;
 /// The graphics driver can restart by itself. After this many tries it is not coming back.
 const MAX_RESTARTS: u32 = 5;
 const RESTART_DELAY: Duration = Duration::from_millis(500);
+/// Without a new image for this long, the capture is started again. It doubles while the screen
+/// is still, up to the second value.
+const SILENCE: [Duration; 2] = [Duration::from_secs(3), Duration::from_secs(30)];
 /// Windows gives sound in packets of 10 ms. Waiting more would make it late for the picture.
 const SOUND_HOLD_BACK: Duration = Duration::from_millis(50);
 /// LiveKit takes sound in blocks of 10 ms.
@@ -108,19 +111,22 @@ fn transmit_screen(
     screen::init()?;
     let settings = source.quality.settings();
     let mut restarts = 0;
+    let mut ran = false;
     while !stop.load(Relaxed) {
         let started = Instant::now();
-        let error = match open(source, video, &settings) {
+        let (error, is_final) = match open(source, video, &settings) {
             Ok(mut pipeline) => {
                 ready();
+                ran = true;
                 match pipeline.run(stop) {
                     Ok(()) => return pipeline.encoder.finish().map_err(|_| Failure::Internal),
-                    Err(error) => error,
+                    Err(error) => (error, error != Failure::Internal),
                 }
             }
-            Err(error) => error,
+            // While the driver restarts, Windows has no monitors and no encoders for a moment.
+            Err(error) => (error, error != Failure::Internal && !ran),
         };
-        if error != Failure::Internal {
+        if is_final {
             return Err(error);
         }
         restarts = if started.elapsed() > Duration::from_secs(10) {
@@ -143,7 +149,45 @@ pub fn monitor(name: &str) -> Result<Monitor, Failure> {
         .ok_or(Failure::ScreenLost)
 }
 
+/// Windows can stop giving images without telling, and a still screen looks the same. Starting
+/// the capture again always brings one image, so it settles the doubt.
+struct Silence {
+    since: Instant,
+    patience: Duration,
+    /// The next image comes from starting again, and does not mean that the screen moved.
+    renewed: bool,
+}
+
+impl Silence {
+    fn new(now: Instant) -> Self {
+        Self {
+            since: now,
+            patience: SILENCE[0],
+            renewed: false,
+        }
+    }
+
+    fn end(&mut self, now: Instant) {
+        self.since = now;
+        if !std::mem::replace(&mut self.renewed, false) {
+            self.patience = SILENCE[0];
+        }
+    }
+
+    /// True when it is time to start the capture again.
+    fn is_suspicious(&mut self, now: Instant) -> bool {
+        if now - self.since < self.patience {
+            return false;
+        }
+        self.since = now;
+        self.patience = (self.patience * 2).min(SILENCE[1]);
+        self.renewed = true;
+        true
+    }
+}
+
 struct Pipeline<'a> {
+    source: &'a Source,
     gpu: Gpu,
     screen: ScreenCapture,
     converter: Converter,
@@ -153,7 +197,7 @@ struct Pipeline<'a> {
 }
 
 fn open<'a>(
-    source: &Source,
+    source: &'a Source,
     video: &'a NativeVideoSource,
     settings: &'a Settings,
 ) -> Result<Pipeline<'a>, Failure> {
@@ -172,6 +216,7 @@ fn open<'a>(
     })
     .map_err(|_| Failure::Internal)?;
     Ok(Pipeline {
+        source,
         gpu,
         screen,
         converter,
@@ -187,6 +232,7 @@ impl Pipeline<'_> {
         let mut next = Instant::now();
         let mut image = None;
         let mut size = self.screen.size();
+        let mut silence = Silence::new(next);
         while !stop.load(Relaxed) {
             next += frame;
             let now = Instant::now();
@@ -199,6 +245,11 @@ impl Pipeline<'_> {
             if self.screen.is_closed() {
                 return Err(Failure::ScreenLost);
             }
+            self.gpu.check()?;
+            if silence.is_suspicious(Instant::now()) {
+                let monitor = monitor(&self.source.screen).map_err(|_| Failure::Internal)?;
+                self.screen = ScreenCapture::start(&self.gpu, &monitor)?;
+            }
             if self.screen.size() != size {
                 size = self.screen.size();
                 self.converter = Converter::new(&self.gpu, size, self.settings.size)?;
@@ -206,6 +257,7 @@ impl Pipeline<'_> {
             let converter = &mut self.converter;
             if let Some(new) = self.screen.latest(|image| converter.convert(image))? {
                 image = Some(new);
+                silence.end(Instant::now());
             }
             if self.video.take_keyframe_request() {
                 self.encoder.request_key()?;
@@ -295,4 +347,46 @@ fn send_sound(sound: &NativeAudioSource, block: &[i16]) {
     };
     // Without a queue it never waits.
     let _ = sound.capture_frame(&frame).now_or_never();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Seconds in which the capture is started again.
+    fn restarts(images: &[u64], end: u64) -> Vec<u64> {
+        let start = Instant::now();
+        let mut silence = Silence::new(start);
+        let mut renewed = false;
+        let mut found = Vec::new();
+        for second in 1..=end {
+            let now = start + Duration::from_secs(second);
+            if std::mem::take(&mut renewed) || images.contains(&second) {
+                silence.end(now);
+            }
+            if silence.is_suspicious(now) {
+                found.push(second);
+                renewed = true;
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn a_moving_screen_is_left_alone() {
+        assert!(restarts(&(1..=60).collect::<Vec<_>>(), 60).is_empty());
+    }
+
+    #[test]
+    fn a_still_screen_is_checked_less_and_less() {
+        let found = restarts(&[], 200);
+        assert_eq!(found[0], 3);
+        let gaps: Vec<_> = found.windows(2).map(|pair| pair[1] - pair[0]).collect();
+        assert!(gaps.is_sorted() && gaps.len() < 10, "{gaps:?}");
+    }
+
+    #[test]
+    fn moving_again_brings_the_first_wait_back() {
+        assert!(restarts(&[50, 51, 52], 60).contains(&55));
+    }
 }
