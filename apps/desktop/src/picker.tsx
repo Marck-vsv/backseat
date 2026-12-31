@@ -39,7 +39,7 @@ export function Picker({ locale, last, changing, onStart, onClose }: PickerProps
   const [programs, setPrograms] = useState<string[]>([]);
   const [chosen, setChosen] = useState(last?.screen);
   const [sound, setSound] = useState<boolean>();
-  const [quality, setQuality] = useState<Quality>(last?.quality ?? "1080p60");
+  const [quality, setQuality] = useState<Quality>(last?.quality ?? "1080p30");
   const [starting, setStarting] = useState(false);
   const [failure, setFailure] = useState<Failure>();
 

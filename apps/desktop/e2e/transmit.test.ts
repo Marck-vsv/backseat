@@ -216,6 +216,9 @@ test("creates a room and transmits the screen with sound", async () => {
   await button(app, "Transmitir tela").click();
   await app.waitForTimeout(1500);
   await app.screenshot({ path: `${shots}app-picker.png` });
+  const standard = button(app, "1080p a 30 fps até 4 Mbps");
+  assert.equal(await standard.getAttribute("aria-pressed"), "true");
+  await button(app, "1080p a 60 fps até 6 Mbps").click();
   await start("Tudo");
   await keepsMoving(friend);
   await friend.getByText("Tela 1, 1080p a 60 fps").waitFor();
