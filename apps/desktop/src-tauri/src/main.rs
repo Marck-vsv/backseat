@@ -5,6 +5,7 @@ mod keys;
 mod publish;
 mod source;
 mod transmission;
+mod update;
 
 use std::collections::BTreeSet;
 use std::str::FromStr;
@@ -21,6 +22,7 @@ use tauri::ipc::{Channel, Response};
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
+use tokio::sync::RwLock;
 use windows::Win32::System::Threading::{
     GetCurrentProcess, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
     PROCESS_POWER_THROTTLING_EXECUTION_SPEED, PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
@@ -59,11 +61,22 @@ impl From<windows::core::Error> for Failure {
 }
 
 #[derive(Default)]
-struct Current(Mutex<Option<Transmission>>);
+struct Current {
+    transmission: Mutex<Option<Transmission>>,
+    /// Read while a transmission starts, and written to keep any from starting.
+    starts: RwLock<()>,
+}
 
 impl Current {
     fn get(&self) -> MutexGuard<'_, Option<Transmission>> {
-        self.0.lock().expect("no panic while holding the lock")
+        self.transmission
+            .lock()
+            .expect("no panic while holding the lock")
+    }
+
+    /// Paused ones count too.
+    fn is_transmitting(&self) -> bool {
+        self.get().as_ref().is_some_and(Transmission::is_live)
     }
 }
 
@@ -121,13 +134,15 @@ async fn start_transmission(
     paused: bool,
     events: Channel<Event>,
 ) -> Result<bool, Failure> {
-    app.state::<Current>().get().take();
+    let current = app.state::<Current>();
+    let _starting = current.starts.read().await;
+    current.get().take();
     keep_full_speed();
     let emit = move |event| {
         let _ = events.send(event);
     };
     let transmission = Transmission::start(place, people, source, paused, emit).await?;
-    *app.state::<Current>().get() = Some(transmission);
+    *current.get() = Some(transmission);
     let (shortcuts, shortcut) = (app.global_shortcut(), pause_shortcut());
     Ok(shortcuts.is_registered(shortcut) || shortcuts.register(shortcut).is_ok())
 }
@@ -233,12 +248,14 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(on_shortcut)
                 .build(),
         )
         .manage(Current::default())
+        .manage(update::Downloaded::default())
         .invoke_handler(tauri::generate_handler![
             screens,
             screenshot,
@@ -248,6 +265,9 @@ fn main() {
             set_people,
             pause_transmission,
             stop_transmission,
+            update::find_update,
+            update::download_update,
+            update::install_update,
         ])
         .on_page_load(|webview, page| {
             // A reloaded window knows nothing about a transmission that was going on.

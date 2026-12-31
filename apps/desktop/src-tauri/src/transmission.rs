@@ -120,6 +120,11 @@ impl Transmission {
         Ok(Self { commands })
     }
 
+    /// False once it ended by itself.
+    pub fn is_live(&self) -> bool {
+        !self.commands.is_closed()
+    }
+
     /// `resend` is for when envelopes may have been lost.
     pub fn set_people(&self, people: Vec<Person>, resend: bool) {
         let _ = self.commands.send(Command::People { people, resend });

@@ -18,6 +18,7 @@ import { SHORTCUT } from "./shortcut.ts";
 import { TitleBar } from "./title-bar.tsx";
 import { Toast } from "./toast.tsx";
 import { type Live, Transmission } from "./transmission.ts";
+import { updateEngine, Updates } from "./updates.ts";
 
 /** Each picture costs the processor some, so the small one comes less often. */
 const PREVIEW = { large: { detail: 1280, every: 150 }, small: { detail: 480, every: 1000 } };
@@ -53,6 +54,21 @@ export function App({ preferences, onPreferences }: AppProps) {
   const latest = useRef({ t, stay, busy, name: preferences.name });
   latest.current = { t, stay, busy, name: preferences.name };
   const notify = useCallback((text: string) => setToast({ text }), []);
+
+  const goodbye = useCallback(async () => {
+    const { stay } = latest.current;
+    if (!stay) return;
+    const left = Promise.all([stay.transmission.close(), stay.session.leave()]);
+    await Promise.race([left, new Promise((resolve) => setTimeout(resolve, GOODBYE))]);
+  }, []);
+  const [updates] = useState(
+    () =>
+      new Updates(updateEngine, {
+        isTransmitting: () => !!latest.current.stay?.transmission.getState(),
+        beforeInstall: goodbye,
+      }),
+  );
+  const update = useSyncExternalStore(updates.subscribe, updates.getState);
 
   const goIn = useCallback(
     async (name: string, code?: string) => {
@@ -93,17 +109,12 @@ export function App({ preferences, onPreferences }: AppProps) {
 
   useEffect(() => {
     const pause = listen("pause", () => latest.current.stay?.transmission.togglePause());
-    const close = getCurrentWindow().onCloseRequested(async () => {
-      const { stay } = latest.current;
-      if (!stay) return;
-      const goodbye = Promise.all([stay.transmission.close(), stay.session.leave()]);
-      await Promise.race([goodbye, new Promise((resolve) => setTimeout(resolve, GOODBYE))]);
-    });
+    const close = getCurrentWindow().onCloseRequested(goodbye);
     return () => {
       void pause.then((stop) => stop());
       void close.then((stop) => stop());
     };
-  }, []);
+  }, [goodbye]);
 
   const openLinks = useCallback(
     async (links: string[] | null) => {
@@ -122,10 +133,13 @@ export function App({ preferences, onPreferences }: AppProps) {
     if (!started.current) {
       started.current = true;
       void invoke<string[] | null>("plugin:deep-link|get_current").then(openLinks);
+      void updates.searchQuietly().then((version) => {
+        if (version) notify(latest.current.t("update_notice", { version }));
+      });
     }
     const links = listen<string[]>("deep-link://new-url", ({ payload }) => void openLinks(payload));
     return () => void links.then((stop) => stop());
-  }, [openLinks]);
+  }, [openLinks, updates, notify]);
 
   const copyLink = async () => {
     if (!stay) return;
@@ -203,7 +217,15 @@ export function App({ preferences, onPreferences }: AppProps) {
         />
       )}
       {dialog === "settings" && (
-        <Settings preferences={preferences} onChange={onPreferences} onClose={closeDialog} />
+        <Settings
+          preferences={preferences}
+          onChange={onPreferences}
+          update={update}
+          transmitting={!!live}
+          onSearch={() => void updates.search()}
+          onInstall={() => void updates.install()}
+          onClose={closeDialog}
+        />
       )}
       {toast && <Toast toast={toast} onDone={() => setToast(undefined)} />}
     </div>

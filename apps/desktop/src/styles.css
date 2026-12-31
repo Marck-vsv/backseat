@@ -303,6 +303,25 @@
   }
 }
 
+.setting-update {
+  flex-wrap: wrap;
+
+  .setting-text {
+    flex: 1 1 200px;
+  }
+
+  button {
+    min-height: 44px;
+    padding: 0 16px;
+    font-weight: 600;
+
+    &:disabled {
+      color: var(--soft);
+      cursor: not-allowed;
+    }
+  }
+}
+
 label.setting {
   cursor: pointer;
 }

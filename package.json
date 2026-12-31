@@ -14,8 +14,10 @@
     "dev": "node scripts/dev.mjs",
     "e2e": "node --test apps/web/e2e/watch.test.ts",
     "e2e:app": "node --test apps/desktop/e2e/transmit.test.ts",
+    "e2e:update": "node --test apps/desktop/e2e/update.test.ts",
     "e2e:server": "node scripts/e2e-server.mjs",
-    "app": "npm run tauri -w @backseat/desktop -- dev"
+    "app": "npm run tauri -w @backseat/desktop -- dev",
+    "installer": "npm run tauri -w @backseat/desktop -- build"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
