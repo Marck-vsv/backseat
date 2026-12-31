@@ -2,7 +2,7 @@
 
 Transmita a tela e o som para um grupo de amigos, cifrados de ponta a ponta. A voz continua no Discord.
 
-> Em construção. O app para Windows, a página para assistir e o servidor de salas funcionam em desenvolvimento. O servidor está no ar, e o app já sabe se atualizar, mas ainda não há instalador publicado.
+> Em construção. O app para Windows, a página para assistir e o servidor de salas funcionam em desenvolvimento. O servidor está no ar, e o instalador para Windows fica nos [lançamentos](https://github.com/Marck-vsv/backseat/releases/latest).
 
 - [Rodar no seu PC](#rodar-no-seu-pc)
 - [Arquitetura](#arquitetura): as partes e como elas conversam
