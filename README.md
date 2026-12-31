@@ -2,12 +2,13 @@
 
 Transmita a tela e o som para um grupo de amigos, cifrados de ponta a ponta. A voz continua no Discord.
 
-> Em construção. O app para Windows, a página para assistir e o servidor de salas funcionam em desenvolvimento. O servidor já roda em contêineres, mas nada foi publicado, e ainda não há instalador.
+> Em construção. O app para Windows, a página para assistir e o servidor de salas funcionam em desenvolvimento. O servidor está no ar, e o app já sabe se atualizar, mas ainda não há instalador publicado.
 
 - [Rodar no seu PC](#rodar-no-seu-pc)
 - [Arquitetura](#arquitetura): as partes e como elas conversam
 - [Criptografia](#criptografia): as chaves, os envelopes e o que o servidor consegue ver
 - [Servidor](#servidor): publicar, copiar os dados, o que um reinício perde, custo e métricas
+- [Versões do app](#versões-do-app): publicar uma, interromper uma ruim e a chave que assina
 - [Captura no Windows](#captura-no-windows): o que foi medido em tela e som
 - [Desenvolvimento](#desenvolvimento): testar, mudar a API e convenções
 - [Rotas e mensagens da API](packages/api-types/openapi.json), geradas do código
@@ -101,11 +102,11 @@ Quando alguém sai, quem transmite cria outra chave de mídia e a envia só a qu
 | `crates/capture` | Captura o som por programa e a tela, e codifica na GPU | Funciona |
 | `crates/e2ee` | Fecha e abre envelopes no Rust | Funciona |
 | `crates/api-types` | Contrato da API, fonte dos tipos | Funciona |
-| `infra` | O servidor em contêineres: proxy, API, LiveKit, banco e backup | Testado no PC, não publicado |
+| `infra` | O servidor em contêineres: proxy, API, LiveKit, banco e backup | Funciona |
 | `shared/testdata` | Vetores que conferem Rust e web | |
 | `prototypes` | Medem `crates/capture` com tons e imagens de teste, fora do workspace | Ferramentas de teste |
 
-Ainda não existem: o instalador, as métricas e o painel.
+Ainda não existem: as métricas e o painel.
 
 ### Regras que atravessam o código
 
@@ -231,7 +232,7 @@ docker --context backseat compose -f infra/compose.yml restart api
 
 As pessoas, as sessões e os envelopes ficam na memória (`services/api/src/rooms.rs`). Rodar duas cópias da API ao mesmo tempo **não funciona**: pessoas da mesma sala cairiam em cópias diferentes e não se veriam. O Compose para a antiga antes de ligar a nova.
 
-O banco guarda só o identificador, o código e as datas de cada sala.
+O banco guarda o identificador, o código e as datas de cada sala, e as [versões do app](#versões-do-app).
 
 ### O que um reinício faz
 
@@ -268,6 +269,38 @@ Sem pessoa nem sala como label.
 | Sala encerrada | Fechada por ficar vazia |
 | Falha no LiveKit | Só o cliente vê. Precisa de um aviso anônimo do cliente à API |
 | Espera pelo mutex | Histograma do tempo até obter a trava |
+
+## Versões do app
+
+O app procura uma versão nova ao abrir, e a pessoa instala em Ajustes. A API responde qual versão cada app instala, e os instaladores ficam nos lançamentos do GitHub.
+
+- **Só instala o que a nossa chave assinou.** A assinatura cobre também o número da versão. Um servidor adulterado não consegue entregar outro programa, nem uma versão antiga com número novo.
+- **Quem transmite não é interrompido.** O instalador fecha o app. Por isso, a janela e o Rust recusam atualizar durante uma transmissão, mesmo pausada.
+- **O app pergunta de novo antes de baixar.** Uma versão interrompida depois do aviso não é instalada.
+- **A chave não pode se perder.** Sem ela, quem já instalou precisa baixar o instalador à mão.
+- **O número da versão fica em `apps/desktop/package.json`.**
+
+### Publicar uma versão
+
+1. Mude o número: `npm version 0.1.1 -w @backseat/desktop --no-git-tag-version`.
+2. Defina `VITE_SERVER` com o endereço do servidor, `TAURI_SIGNING_PRIVATE_KEY` com o caminho da chave e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` com a senha dela.
+3. Rode `npm run installer`. O instalador e a assinatura, `.sig`, saem em `target/release/bundle/nsis`.
+4. Crie o lançamento `v0.1.1` no GitHub, com o instalador.
+5. Avise a API. A partir daqui, os apps já recebem a versão:
+
+```sh
+docker --context backseat compose -f infra/compose.yml exec api backseat-api release add 0.1.1 https://github.com/Marck-vsv/backseat/releases/download/v0.1.1/Backseat_0.1.1_x64-setup.exe "$(cat target/release/bundle/nsis/Backseat_0.1.1_x64-setup.exe.sig)"
+```
+
+### Interromper uma versão ruim
+
+```sh
+docker --context backseat compose -f infra/compose.yml exec api backseat-api release hold 0.1.1
+```
+
+Vale na hora, sem reiniciar a API. Quem ainda não atualizou recebe a versão anterior a ela, ou nada. `release resume` volta a oferecer, e `release` mostra a lista.
+
+Quem já instalou não volta sozinho: publique o código anterior com um número maior.
 
 ## Captura no Windows
 
@@ -318,9 +351,12 @@ Falta uma reserva para PC sem codificador na GPU.
 | `npm run build` e `npm run e2e` | Vídeo e som reais no Chrome | Windows, banco, LiveKit e o `video-probe` compilado com `--release` |
 | `npm run e2e:server` | A página e o servidor de verdade: TURN, limites, logs, reinício e backup | Windows, Docker e o `video-probe` compilado com `--release` |
 | `npm run e2e:server -- app` | O app contra o servidor de verdade, por HTTPS | O mesmo, mais o `audio-probe` compilado com `--release` |
+| `npm run build` e `npm run e2e:update` | Um app de teste, com outro nome e uma chave temporária, se atualiza de verdade | Windows, banco e LiveKit |
 | `npm run build` e `npm run e2e:app` | O app de verdade: transmitir, pausar, trocar de fonte e não devolver o som dos amigos | O mesmo, mais o `audio-probe` compilado com `--release` |
 
 Por enquanto não há verificação automática no GitHub: rode a tabela, `cargo fmt --check` e `cargo clippy --workspace --all-targets -- -D warnings` antes de cada envio.
+
+O `e2e:update` instala e remove o "Backseat Teste", sem mexer no seu Backseat, e também transmite a tela em uma sala local.
 
 O `e2e:app` mostra a sua tela em uma sala local, toma o foco por um instante e toca um tom baixo.
 
