@@ -111,6 +111,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/updates/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the Windows app should install, given the version it has. Nothing most of the time. */
+        get: operations["find_update"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -219,6 +236,13 @@ export interface components {
         /** @description Says who is asking, for requests made from inside a room. */
         Session: {
             session_token: string;
+        };
+        /** @description The version that an app should install. */
+        Update: {
+            /** @description Content of the `.sig` file that comes with the installer. */
+            signature: string;
+            url: string;
+            version: string;
         };
     };
     responses: never;
@@ -382,6 +406,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    find_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example 0.1.0 */
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Update"];
+                };
+            };
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };

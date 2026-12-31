@@ -356,6 +356,7 @@ dependencies = [
  "livekit-token",
  "rand 0.10.5",
  "reqwest 0.13.6",
+ "semver",
  "serde_json",
  "sqlx",
  "tokio",

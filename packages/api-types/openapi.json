@@ -161,6 +161,44 @@
           "101": {}
         }
       }
+    },
+    "/updates/{version}": {
+      "get": {
+        "summary": "What the Windows app should install, given the version it has. Nothing most of the time.",
+        "operationId": "find_update",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "0.1.0"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Update"
+                }
+              }
+            }
+          },
+          "204": {},
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -509,6 +547,27 @@
         ],
         "properties": {
           "session_token": {
+            "type": "string"
+          }
+        }
+      },
+      "Update": {
+        "type": "object",
+        "description": "The version that an app should install.",
+        "required": [
+          "version",
+          "url",
+          "signature"
+        ],
+        "properties": {
+          "signature": {
+            "type": "string",
+            "description": "Content of the `.sig` file that comes with the installer."
+          },
+          "url": {
+            "type": "string"
+          },
+          "version": {
             "type": "string"
           }
         }

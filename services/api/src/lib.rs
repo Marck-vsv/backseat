@@ -3,6 +3,7 @@ mod db;
 mod http;
 mod limit;
 mod media;
+pub mod releases;
 mod rooms;
 mod socket;
 
@@ -96,6 +97,7 @@ fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(http::join_room))
         .routes(routes!(http::leave_room))
         .routes(routes!(http::renew_media))
+        .routes(routes!(http::find_update))
         .routes(routes!(socket::connect))
 }
 

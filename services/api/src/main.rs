@@ -1,21 +1,26 @@
 use std::env;
 use std::process::ExitCode;
 
-use backseat_api::{Config, LiveKit};
+use backseat_api::{Config, LiveKit, releases};
 use sqlx::PgPool;
 use tokio::net::TcpListener;
 use uuid::Uuid;
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    if env::args().nth(1).as_deref() == Some("openapi") {
+    let arguments: Vec<String> = env::args().skip(1).collect();
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    if arguments == ["openapi"] {
         println!("{}", backseat_api::openapi());
         return ExitCode::SUCCESS;
     }
     tracing_subscriber::fmt().init();
-    let result = tokio::select! {
-        result = run() => result,
-        () = stopped() => Ok(()),
+    let result = match arguments.as_slice() {
+        ["release", arguments @ ..] => release(arguments).await,
+        _ => tokio::select! {
+            result = run() => result,
+            () = stopped() => Ok(()),
+        },
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -26,8 +31,22 @@ async fn main() -> ExitCode {
     }
 }
 
+fn required(name: &str) -> Result<String, String> {
+    env::var(name).map_err(|_| format!("{name} is not set"))
+}
+
+async fn database() -> Result<PgPool, String> {
+    PgPool::connect(&required("DATABASE_URL")?)
+        .await
+        .map_err(|e| format!("could not reach the database: {e}"))
+}
+
+async fn release(arguments: &[&str]) -> Result<(), String> {
+    println!("{}", releases::manage(&database().await?, arguments).await?);
+    Ok(())
+}
+
 async fn run() -> Result<(), String> {
-    let required = |name| env::var(name).map_err(|_| format!("{name} is not set"));
     let livekit = LiveKit {
         url: required("LIVEKIT_URL")?,
         api_key: required("LIVEKIT_API_KEY")?,
@@ -40,9 +59,7 @@ async fn run() -> Result<(), String> {
         behind_proxy: env::var("BEHIND_PROXY").is_ok_and(|value| value == "true"),
         ..Config::new(livekit)
     };
-    let pool = PgPool::connect(&required("DATABASE_URL")?)
-        .await
-        .map_err(|e| format!("could not reach the database: {e}"))?;
+    let pool = database().await?;
     let address = env::var("LISTEN").unwrap_or("127.0.0.1:8080".into());
     let listener = TcpListener::bind(&address)
         .await

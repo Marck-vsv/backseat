@@ -130,6 +130,17 @@ const post = (path: string, body: object, headers = {}) =>
 const join = (code: string, headers = {}) =>
   post("/rooms/join", { code, name: "Bia", public_key: publicKey(), client: "browser" }, headers);
 
+test("offers a version of the app, and stops at once when it is held", async () => {
+  const release = (...args: string[]) => compose("exec", "-T", "api", "backseat-api", "release", ...args);
+  const status = async () => (await fetch(`${WEB_URL}/api/updates/0.0.1`)).status;
+  assert.equal(await status(), 204);
+  const comment = "trusted comment: timestamp:1\tfile:setup.exe\tversion:0.0.2\n";
+  release("add", "0.0.2", "https://example.com/setup.exe", Buffer.from(comment).toString("base64"));
+  assert.equal(await status(), 200);
+  assert.match(release("hold", "0.0.2"), /0\.0\.2\theld/);
+  assert.equal(await status(), 204);
+});
+
 test("a restart keeps the rooms, and the backup restores", async () => {
   const created = await post("/rooms", { name: "Ana", public_key: publicKey() });
   const { code } = (await created.json()) as { code: string };

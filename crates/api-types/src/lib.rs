@@ -74,6 +74,15 @@ pub struct Media {
     pub publish_token: String,
 }
 
+/// The version that an app should install.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct Update {
+    pub version: String,
+    pub url: String,
+    /// Content of the `.sig` file that comes with the installer.
+    pub signature: String,
+}
+
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientMessage {

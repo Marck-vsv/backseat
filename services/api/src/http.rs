@@ -4,15 +4,16 @@ use std::time::Instant;
 
 use axum::Json;
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{ConnectInfo, State};
+use axum::extract::{ConnectInfo, Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use backseat_api_types::{
-    Client, CreateRoom, ErrorBody, ErrorCode, JoinRoom, Joined, Media, Session,
+    Client, CreateRoom, ErrorBody, ErrorCode, JoinRoom, Joined, Media, Session, Update,
 };
+use semver::Version;
 use uuid::Uuid;
 
-use crate::{App, code, db, is_public_key};
+use crate::{App, code, db, is_public_key, releases};
 
 const MAX_NAME_LENGTH: usize = 32;
 
@@ -168,6 +169,32 @@ pub async fn renew_media(
     let place = app.state().rooms.place(&session_token);
     let (room, person) = place.ok_or(ErrorCode::SessionInvalid)?;
     Ok(Json(app.media(room, person)))
+}
+
+/// What the Windows app should install, given the version it has. Nothing most of the time.
+#[utoipa::path(
+    get,
+    path = "/updates/{version}",
+    params(("version" = String, Path, example = "0.1.0")),
+    responses(
+        (status = OK, body = Update),
+        (status = NO_CONTENT),
+        (status = "4XX", body = ErrorBody)
+    )
+)]
+pub async fn find_update(
+    State(app): State<Arc<App>>,
+    Path(version): Path<String>,
+) -> Result<Response, Failure> {
+    let version = Version::parse(&version).map_err(|_| ErrorCode::RequestInvalid)?;
+    match releases::newer_than(&app.pool, &version).await {
+        Ok(Some(update)) => Ok(Json(update).into_response()),
+        Ok(None) => Ok(StatusCode::NO_CONTENT.into_response()),
+        Err(error) => {
+            tracing::error!(%error, "could not look for updates");
+            Err(ErrorCode::Internal.into())
+        }
+    }
 }
 
 fn check(name: &str, public_key: &str) -> Result<String, ErrorCode> {
