@@ -397,6 +397,15 @@ button {
   &[data-layout="many"] {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
   }
+
+  /* As large as fits without scrolling. */
+  &[data-layout="enlarged"] {
+    max-width: calc(100cqh * 16 / 9);
+  }
+}
+
+.stage:has(> [data-layout="enlarged"]) {
+  container-type: size;
 }
 
 .tile {

@@ -65,6 +65,15 @@ export function RoomView({ session, code, name, onAgain, host }: RoomViewProps) 
   const [ownWatched, setOwnWatched] = useState<boolean>();
   const [explaining, setExplaining] = useState(false);
   const colorOf = useColors();
+  useEffect(() => {
+    if (!chosen) return;
+    const reduce = (event: KeyboardEvent) => {
+      // An open dialog is what Esc closes first.
+      if (event.key === "Escape" && !document.querySelector("dialog[open]")) setChosen(undefined);
+    };
+    addEventListener("keydown", reduce);
+    return () => removeEventListener("keydown", reduce);
+  }, [chosen]);
 
   if (room.status === "connecting") return <ReceivingKeys code={code} />;
   if (room.status === "ended") {

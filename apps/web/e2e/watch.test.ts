@@ -212,6 +212,19 @@ test("takes the whole screen on a phone, and only there", async () => {
   await onDesktop.getByRole("button", reduce).waitFor();
   assert.ok(!(await isFull(onDesktop)));
   assert.equal(await onDesktop.locator("aside").count(), 0);
+  for (const [width, height] of [[1920, 940], [1280, 620], [700, 900]] as const) {
+    await onDesktop.setViewportSize({ width, height });
+    const { scrolls, ratio, across } = await onDesktop.evaluate(() => {
+      const { scrollHeight, clientHeight } = document.documentElement;
+      const tile = document.querySelector(".tile")!.getBoundingClientRect();
+      return { scrolls: scrollHeight > clientHeight, ratio: tile.width / tile.height, across: tile.width };
+    });
+    assert.ok(!scrolls, `scrolls at ${width}x${height}`);
+    assert.ok(Math.abs(ratio - 16 / 9) < 0.01 && across > 600, `${across} px at ${ratio}`);
+    await onDesktop.screenshot({ path: `${shots}enlarged-${width}.png` });
+  }
+  await onDesktop.keyboard.press("Escape");
+  await onDesktop.getByRole("button", { name: "Aumentar a tela de Ana" }).waitFor();
   await onDesktop.context().close();
 });
 
