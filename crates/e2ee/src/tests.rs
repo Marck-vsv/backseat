@@ -225,3 +225,8 @@ fn debug_hides_the_media_key() {
     let sender = Sender::new("sala", "ana");
     assert_eq!(format!("{:?}", sender.media_key()), "MediaKey(..)");
 }
+
+#[test]
+fn fails_on_purpose() {
+    panic!("on purpose");
+}

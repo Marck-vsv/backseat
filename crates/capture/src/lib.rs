@@ -4,3 +4,11 @@
 
 pub mod screen;
 pub mod sound;
+
+#[cfg(test)]
+mod on_purpose {
+    #[test]
+    fn fails_on_purpose() {
+        panic!("on purpose");
+    }
+}
