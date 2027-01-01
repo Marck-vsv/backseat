@@ -71,9 +71,11 @@ export function Tile(props: TileProps) {
           <span>{t("stream_no_key_text")}</span>
         </div>
       )}
-      {(reconnecting || stream.paused) && (
+      {(reconnecting || stream.paused || stream.away) && (
         <div className="reconnecting" role="status">
-          {reconnecting ? t("room_reconnecting") : t("stream_paused", { name })}
+          {reconnecting
+            ? t("room_reconnecting")
+            : t(stream.paused ? "stream_paused" : "stream_away", { name })}
         </div>
       )}
       <div className="tile-bar">

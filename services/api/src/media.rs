@@ -38,6 +38,8 @@ impl LiveKit {
                 can_publish: Some(publish),
                 can_subscribe: Some(!publish),
                 can_publish_data: Some(false),
+                // To say that the window being transmitted is minimized.
+                can_update_own_metadata: Some(publish),
                 ..Default::default()
             })
             .to_jwt()

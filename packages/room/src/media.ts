@@ -16,6 +16,8 @@ export interface Stream {
   watching: boolean;
   /** Whoever transmits stopped sending for a while. */
   paused: boolean;
+  /** The window that it shows is minimized or closed, and the last image stays. */
+  away: boolean;
   /** Which screen of the person it is, and its quality. Known before watching. */
   screen?: number | undefined;
   frameRate?: number | undefined;
@@ -78,6 +80,7 @@ export class LiveKitConnection implements MediaConnection {
       .on(RoomEvent.TrackUnsubscribed, update)
       .on(RoomEvent.TrackMuted, update)
       .on(RoomEvent.TrackUnmuted, update)
+      .on(RoomEvent.ParticipantAttributesChanged, update)
       .on(RoomEvent.ParticipantConnected, update)
       .on(RoomEvent.ParticipantDisconnected, update)
       .on(RoomEvent.AudioPlaybackStatusChanged, update)
@@ -145,6 +148,8 @@ export class LiveKitConnection implements MediaConnection {
       personId: person.identity,
       watching,
       paused: !!screen?.isMuted,
+      // The other side is `apps/desktop/src-tauri/src/publish.rs`.
+      away: !!person.attributes["away"],
       screen: number ? Number(number) : undefined,
       frameRate: frameRate ? Number(frameRate) : undefined,
       height: screen?.dimensions?.height,

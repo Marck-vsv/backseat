@@ -23,6 +23,7 @@ pub struct Adapter {
     pub is_intel: bool,
 }
 
+#[derive(Clone)]
 pub struct Monitor {
     pub handle: HMONITOR,
     pub name: String,

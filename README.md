@@ -350,8 +350,27 @@ O app captura, codifica na GPU com Media Foundation e entrega pronto ao LiveKit.
 - **Na Intel, o modo de baixa latência não sustenta 60 fps.** Desligado, o atraso é de cerca de 25 ms, contra 2,5 ms na NVIDIA.
 - **Em notebook híbrido, o DXGI pode dizer que o monitor é da placa errada.** A ligação real vem do `QueryDisplayConfig`. A NVIDIA só libera o codificador se o programa exporta `NvOptimusEnablement`.
 - **Captura e codificador podem parar sem dar erro.** A sala fica com a última imagem, e o som continua. Se o codificador passa 2 s sem aceitar imagem, ou o driver reinicia, o app reabre tudo. Sem imagem nova por 3 s, ele recomeça só a captura, porque uma tela parada parece igual. A espera dobra até 30 s enquanto a tela não muda. No Windows 10, a borda amarela pisca nesse recomeço.
+- **Uma imagem pode ser maior que a textura em que chega.** Acontece logo depois de as texturas crescerem junto com a janela: a conversão recusa a imagem inteira. Por isso o recorte segue o tamanho real da textura, e não o que foi pedido.
 - **O cliente nativo do LiveKit não conecta mídia por 127.0.0.1.**
 - **Compilar o SDK exige `+crt-static` e caminhos curtos.** Por isso há uma só pasta de saída, na raiz.
+
+#### Uma só janela
+
+O motor já captura uma janela, mas o seletor do app ainda só oferece telas. Para experimentar, em `prototypes/video-probe`: `cargo run --release -- listar` numera as janelas, e `transmitir --janela 3` mostra a terceira numa página deste PC.
+
+Entram na lista as que aparecem na barra de tarefas e não estão minimizadas. Discord e Backseat ficam de fora, pela mesma regra do som.
+
+| Situação | O que acontece |
+| --- | --- |
+| Coberta por outra janela | Continua a 60 fps, e a de cima não aparece |
+| Mudando de tamanho | Continua a 60 fps, com a proporção mantida e faixas pretas |
+| Minimizada ou fechada | Fica a última imagem, e quem assiste é avisado. A transmissão não termina |
+| Em tela cheia, sem borda ou exclusiva | Continua a 60 fps |
+| Exclusiva, em jogo antigo com a otimização de tela inteira do Windows desligada | A imagem para. Capturar a tela inteira também não resolve |
+
+O aviso vai como atributo de quem transmite no LiveKit, que o servidor lê. Ele só diz que a janela saiu, nunca qual é.
+
+`cargo run --release -- janelas` confere tudo isso com uma janela própria, e `janelas --tela-cheia` ocupa a tela por uns 40 segundos em cada placa. Não testados: janela que muda de monitor e menus que o programa abre em janelas separadas.
 
 #### Intel ocupada perde quadros
 
@@ -374,7 +393,7 @@ Falta uma reserva para PC sem codificador na GPU.
 | `npm run e2e:server` | As páginas e o servidor de verdade: TURN, limites, logs, reinício e backup | Windows, Docker e o `video-probe` compilado com `--release` |
 | `npm run e2e:server -- app` | O app contra o servidor de verdade, por HTTPS | O mesmo, mais o `audio-probe` compilado com `--release` |
 | `npm run build` e `npm run e2e:update` | Um app de teste, com outro nome e uma chave temporária, se atualiza de verdade | Windows, banco e LiveKit |
-| `npm run build` e `npm run e2e:app` | O app de verdade: transmitir, pausar, trocar de fonte e não devolver o som dos amigos | O mesmo, mais o `audio-probe` compilado com `--release` |
+| `npm run build` e `npm run e2e:app` | O app de verdade: transmitir a tela ou uma janela, pausar, trocar de fonte e não devolver o som dos amigos | O mesmo, mais o `audio-probe` e o `video-probe` compilados com `--release` |
 
 A cada envio à `main` e em todo PR, o GitHub roda as três primeiras linhas, `cargo fmt --check` e `cargo clippy --workspace --all-targets -- -D warnings`. Ficam de fora os testes que precisam de tela, GPU, Chrome ou LiveKit: rode-os no PC.
 

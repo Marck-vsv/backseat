@@ -47,6 +47,7 @@ const PAUSE: &str = "ctrl+shift+KeyP";
 #[serde(rename_all = "snake_case")]
 pub enum Failure {
     ScreenLost,
+    WindowLost,
     NoEncoder,
     Unreachable,
     Encryption,
@@ -110,7 +111,7 @@ async fn screenshot(screen: String, width: u32, height: u32) -> Result<Response,
         width: width.clamp(1, 1920),
         height: height.clamp(1, 1920),
     };
-    let take = move || Ok(snapshot::take(&capture::monitor(&screen)?, size)?);
+    let take = move || Ok(snapshot::take(&source::monitor(&screen)?, size)?);
     blocking(take).await.map(Response::new)
 }
 

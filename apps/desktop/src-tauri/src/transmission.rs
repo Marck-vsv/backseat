@@ -12,7 +12,7 @@ use tokio::time::{Sleep, sleep};
 use uuid::Uuid;
 
 use crate::Failure;
-use crate::capture::Capture;
+use crate::capture::{Capture, Signal};
 use crate::keys::Keys;
 use crate::publish::{Publisher, Tracks};
 use crate::source::Source;
@@ -66,7 +66,10 @@ struct Live<E> {
     tracks: Tracks,
     /// Absent while paused: nothing is captured then.
     capture: Option<Capture>,
-    failures: mpsc::UnboundedSender<Failure>,
+    /// Which capture it is. What an older one still tells is ignored.
+    turn: u64,
+    away: bool,
+    signals: mpsc::UnboundedSender<(u64, Signal)>,
     emit: E,
 }
 
@@ -92,14 +95,16 @@ impl Transmission {
                 return Err(failure);
             }
         };
-        let (failures, failed) = mpsc::unbounded_channel();
+        let (signals, told) = mpsc::unbounded_channel();
         let mut live = Live {
             publisher,
             keys,
             source,
             tracks,
             capture: None,
-            failures,
+            turn: 0,
+            away: false,
+            signals,
             emit,
         };
         if paused {
@@ -110,7 +115,7 @@ impl Transmission {
         }
         let (commands, inbox) = mpsc::unbounded_channel();
         tokio::spawn(async move {
-            let failure = live.run(inbox, events, failed).await;
+            let failure = live.run(inbox, events, told).await;
             block_in_place(|| live.capture = None);
             if let Some(failure) = failure {
                 (live.emit)(Event::Ended { failure });
@@ -154,7 +159,7 @@ impl<E: Fn(Event)> Live<E> {
         &mut self,
         mut commands: mpsc::UnboundedReceiver<Command>,
         mut events: mpsc::UnboundedReceiver<RoomEvent>,
-        mut failures: mpsc::UnboundedReceiver<Failure>,
+        mut signals: mpsc::UnboundedReceiver<(u64, Signal)>,
     ) -> Option<Failure> {
         let mut rotation: Option<Pin<Box<Sleep>>> = None;
         loop {
@@ -188,26 +193,39 @@ impl<E: Fn(Event)> Live<E> {
                 event = events.recv() => match event {
                     None | Some(RoomEvent::Disconnected { .. }) => return Some(Failure::Unreachable),
                     // These come with new encryptors, set to the first key of the ring.
-                    Some(RoomEvent::LocalTrackRepublished { .. } | RoomEvent::Reconnected) => {
+                    Some(RoomEvent::LocalTrackRepublished { .. }) => {
                         self.publisher.use_key(&self.keys);
+                    }
+                    Some(RoomEvent::Reconnected) => {
+                        self.publisher.use_key(&self.keys);
+                        if self.away {
+                            self.publisher.set_away(true).await;
+                        }
                     }
                     Some(_) => {}
                 },
-                Some(failure) = failures.recv() => match failure {
-                    Failure::Sound => (self.emit)(Event::SoundFailed),
-                    failure => return Some(failure),
+                Some((turn, signal)) = signals.recv() => match signal {
+                    _ if turn != self.turn => {}
+                    Signal::Away(away) => {
+                        if std::mem::replace(&mut self.away, away) != away {
+                            self.publisher.set_away(away).await;
+                        }
+                    }
+                    Signal::Failed(Failure::Sound) => (self.emit)(Event::SoundFailed),
+                    Signal::Failed(failure) => return Some(failure),
                 },
             }
         }
     }
 
     fn capture(&mut self) -> Result<(), Failure> {
-        let failures = self.failures.clone();
-        let failed = move |failure| {
-            let _ = failures.send(failure);
+        let (signals, turn) = (self.signals.clone(), self.turn + 1);
+        let tell = move |signal| {
+            let _ = signals.send((turn, signal));
         };
-        let capture = block_in_place(|| Capture::start(&self.source, &self.tracks, failed))?;
+        let capture = block_in_place(|| Capture::start(&self.source, &self.tracks, tell))?;
         self.capture = Some(capture);
+        self.turn = turn;
         Ok(())
     }
 

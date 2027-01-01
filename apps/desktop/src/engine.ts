@@ -5,6 +5,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 /** What the Rust side answers. The other side is `src-tauri/src/main.rs`. */
 export type Failure =
   | "screen_lost"
+  | "window_lost"
   | "no_encoder"
   | "unreachable"
   | "encryption"
@@ -75,6 +76,7 @@ export async function takeScreenshot(screen: string, width: number, height: numb
 
 const FAILURES: readonly string[] = [
   "screen_lost",
+  "window_lost",
   "no_encoder",
   "unreachable",
   "encryption",

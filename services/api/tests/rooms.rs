@@ -268,6 +268,7 @@ async fn media_tokens_grant_only_what_each_connection_needs(pool: PgPool) {
         assert_eq!(claims.video.room, ana.room_id.to_string());
         assert!(claims.video.room_join && !claims.video.room_admin);
         assert_eq!(claims.video.can_publish, Some(publishes));
+        assert_eq!(claims.video.can_update_own_metadata, Some(publishes));
         assert_eq!(claims.video.can_subscribe, Some(!publishes));
         assert!(claims.name.is_empty());
     }

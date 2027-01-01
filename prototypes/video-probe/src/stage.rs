@@ -269,6 +269,8 @@ impl Picture {
 /// The process of the window: reads one command per line until it closes.
 pub fn run(look: Look) -> Result<()> {
     let window = create("Janela de teste do Backseat")?;
+    // For the tests that open it by themselves.
+    println!("{} {}", window.0 as isize, std::process::id());
     let mut picture = Picture::new(window, look)?;
     let (sender, commands) = mpsc::channel();
     std::thread::spawn(move || {

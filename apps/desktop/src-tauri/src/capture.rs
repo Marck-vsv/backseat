@@ -8,8 +8,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use backseat_capture::screen::encoder::{Encoded, Encoder, Settings};
-use backseat_capture::screen::gpu::{self, Adapter, Converter, Gpu, Monitor};
-use backseat_capture::screen::source::{ScreenCapture, Target};
+use backseat_capture::screen::gpu::{Adapter, Converter, Gpu};
+use backseat_capture::screen::source::ScreenCapture;
 use backseat_capture::screen::{self, adapter_for, encoding_adapters};
 use backseat_capture::sound::mixer::SAMPLE_RATE;
 use backseat_capture::sound::recorder::{self, Event};
@@ -24,7 +24,7 @@ use livekit::webrtc::video_source::native::NativeVideoSource;
 
 use crate::Failure;
 use crate::publish::Tracks;
-use crate::source::Source;
+use crate::source::{Picture, Source};
 
 /// WebRTC only asks for less than this when the network has almost stopped.
 const MIN_BITRATE: u32 = 300_000;
@@ -39,6 +39,14 @@ const SOUND_HOLD_BACK: Duration = Duration::from_millis(50);
 /// LiveKit takes sound in blocks of 10 ms.
 const SOUND_BLOCK: usize = SAMPLE_RATE as usize / 100;
 
+/// What the threads tell while they run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Signal {
+    Failed(Failure),
+    /// The window is minimized or closed. Friends keep the last image.
+    Away(bool),
+}
+
 /// Runs until dropped. Nothing is captured before or after.
 pub struct Capture {
     stop: Arc<AtomicBool>,
@@ -46,11 +54,11 @@ pub struct Capture {
 }
 
 impl Capture {
-    /// Returns once the picture is on its way. What fails later goes to `failed`.
+    /// Returns once the picture is on its way. What happens later goes to `tell`.
     pub fn start(
         source: &Source,
         tracks: &Tracks,
-        failed: impl Fn(Failure) + Clone + Send + 'static,
+        tell: impl Fn(Signal) + Clone + Send + 'static,
     ) -> Result<Self, Failure> {
         let stop = Arc::new(AtomicBool::new(false));
         let mut capture = Self {
@@ -60,16 +68,17 @@ impl Capture {
         let (ready, started) = mpsc::channel();
         let (source, video) = (source.clone(), tracks.video.clone());
         capture.spawn("screen", {
-            let (stop, failed) = (stop.clone(), failed.clone());
+            let (stop, tell) = (stop.clone(), tell.clone());
             move || {
                 let mut running = false;
-                let result = transmit_screen(&source, &video, &stop, || {
+                let away = |away| tell(Signal::Away(away));
+                let result = transmit_screen(&source, &video, &stop, away, || {
                     if !std::mem::replace(&mut running, true) {
                         let _ = ready.send(Ok(()));
                     }
                 });
                 match result {
-                    Err(failure) if running => failed(failure),
+                    Err(failure) if running => tell(Signal::Failed(failure)),
                     Err(failure) => drop(ready.send(Err(failure))),
                     Ok(()) => {}
                 }
@@ -78,8 +87,9 @@ impl Capture {
         started.recv().unwrap_or(Err(Failure::Internal))?;
         if let Some(sound) = tracks.sound.clone() {
             capture.spawn("sound", move || {
-                if transmit_sound(&sound, &stop, || failed(Failure::Sound)).is_err() {
-                    failed(Failure::Sound);
+                let failed = || tell(Signal::Failed(Failure::Sound));
+                if transmit_sound(&sound, &stop, failed).is_err() {
+                    failed();
                 }
             });
         }
@@ -106,6 +116,7 @@ fn transmit_screen(
     source: &Source,
     video: &NativeVideoSource,
     stop: &AtomicBool,
+    away: impl Fn(bool),
     mut ready: impl FnMut(),
 ) -> Result<(), Failure> {
     screen::init()?;
@@ -118,7 +129,7 @@ fn transmit_screen(
             Ok(mut pipeline) => {
                 ready();
                 ran = true;
-                match pipeline.run(stop) {
+                match pipeline.run(stop, &away) {
                     Ok(()) => return pipeline.encoder.finish().map_err(|_| Failure::Internal),
                     Err(error) => (error, error != Failure::Internal),
                 }
@@ -140,13 +151,6 @@ fn transmit_screen(
         std::thread::sleep(RESTART_DELAY);
     }
     Ok(())
-}
-
-pub fn monitor(name: &str) -> Result<Monitor, Failure> {
-    let mut monitors = gpu::monitors()?.into_iter();
-    monitors
-        .find(|monitor| monitor.name == name)
-        .ok_or(Failure::ScreenLost)
 }
 
 /// Windows can stop giving images without telling, and a still screen looks the same. Starting
@@ -201,10 +205,11 @@ fn open<'a>(
     video: &'a NativeVideoSource,
     settings: &'a Settings,
 ) -> Result<Pipeline<'a>, Failure> {
-    let monitor = monitor(&source.screen)?;
-    let adapter: Adapter = adapter_for(&monitor, encoding_adapters()?).ok_or(Failure::NoEncoder)?;
+    let found = source.picture.find()?;
+    let adapters = encoding_adapters()?;
+    let adapter: Adapter = adapter_for(&found.monitor()?, adapters).ok_or(Failure::NoEncoder)?;
     let gpu = Gpu::new(&adapter)?;
-    let screen = ScreenCapture::start(&gpu, Target::Monitor(&monitor))?;
+    let screen = ScreenCapture::start(&gpu, found.target())?;
     let converter = Converter::new(&gpu, screen.size(), settings.size)?;
     let encoder = Encoder::start(&gpu, &adapter, settings, {
         let video = video.clone();
@@ -227,11 +232,18 @@ fn open<'a>(
 }
 
 impl Pipeline<'_> {
-    fn run(&mut self, stop: &AtomicBool) -> Result<(), Failure> {
+    fn renew(&self) -> Result<ScreenCapture, Failure> {
+        let found = self.source.picture.find()?;
+        Ok(ScreenCapture::start(&self.gpu, found.target())?)
+    }
+
+    fn run(&mut self, stop: &AtomicBool, away: impl Fn(bool)) -> Result<(), Failure> {
         let frame = Duration::from_secs(1) / self.settings.frame_rate;
         let mut next = Instant::now();
         let mut image = None;
         let mut silence = Silence::new(next);
+        let is_window = matches!(self.source.picture, Picture::Window { .. });
+        let mut was_away = None;
         while !stop.load(Relaxed) {
             next += frame;
             let now = Instant::now();
@@ -241,21 +253,39 @@ impl Pipeline<'_> {
             } else {
                 std::thread::sleep(next - now);
             }
-            if self.screen.is_closed() {
+            let is_closed = self.screen.is_closed();
+            if is_closed && !is_window {
                 return Err(Failure::ScreenLost);
             }
             self.gpu.check()?;
-            if silence.is_suspicious(Instant::now()) {
-                let monitor = monitor(&self.source.screen).map_err(|_| Failure::Internal)?;
-                self.screen = ScreenCapture::start(&self.gpu, Target::Monitor(&monitor))?;
+            // Whoever transmits still has to choose something else, so a closed window does not
+            // end anything.
+            let is_away = is_closed || self.screen.is_hidden();
+            if was_away.replace(is_away) != Some(is_away) {
+                away(is_away);
+            }
+            if is_away {
+                silence.end(Instant::now());
+            } else if silence.is_suspicious(Instant::now()) {
+                match self.renew() {
+                    Ok(screen) => self.screen = screen,
+                    // It can close right now, which the next turn sees.
+                    Err(_) if is_window => {}
+                    Err(_) => return Err(Failure::Internal),
+                }
             }
             let converter = &mut self.converter;
             let new = self
                 .screen
-                .latest(|image, size| converter.convert(image, size))?;
-            if let Some(new) = new {
-                image = Some(new);
-                silence.end(Instant::now());
+                .latest(|image, size| converter.convert(image, size));
+            match new {
+                Ok(Some(new)) => {
+                    image = Some(new);
+                    silence.end(Instant::now());
+                }
+                Ok(None) => {}
+                Err(_) if is_closed => {}
+                Err(error) => return Err(error.into()),
             }
             if self.video.take_keyframe_request() {
                 self.encoder.request_key()?;

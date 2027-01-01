@@ -1,5 +1,7 @@
 //! The LiveKit side: one connection that only publishes, always encrypted.
 
+use std::collections::HashMap;
+
 use livekit::e2ee::key_provider::{KeyDerivationAlgorithm, KeyProvider, KeyProviderOptions};
 use livekit::e2ee::{E2eeOptions, EncryptionType};
 use livekit::options::{
@@ -16,9 +18,11 @@ use backseat_capture::sound::mixer::SAMPLE_RATE;
 
 use crate::Failure;
 use crate::keys::Keys;
-use crate::source::Source;
+use crate::source::{Picture, Source};
 
 const CHANNELS: u32 = 2;
+/// The other side is `packages/room/src/media.ts`.
+const AWAY: &str = "away";
 /// Games and music, in stereo.
 const SOUND_BITRATE: u64 = 128_000;
 
@@ -105,8 +109,12 @@ impl Publisher {
             published: Vec::new(),
         };
         // Whoever watches shows it as "Tela 1, 1080p a 60 fps". The server can read the name,
-        // so it never has the title of anything.
-        let name = format!("screen:{}:{}", source.number, settings.frame_rate);
+        // so it never has the title of anything. Windows have no number.
+        let number = match source.picture {
+            Picture::Screen { number, .. } => number,
+            Picture::Window { .. } => 0,
+        };
+        let name = format!("screen:{number}:{}", settings.frame_rate);
         let track = LocalVideoTrack::create_video_track(&name, RtcVideoSource::Native(video));
         let options = TrackPublishOptions {
             video_codec: VideoCodec::H264,
@@ -166,6 +174,19 @@ impl Publisher {
                 .unpublish_track(&track.sid())
                 .await;
         }
+    }
+
+    /// Tells friends that the window is minimized or closed. Without this they only see it still,
+    /// so a failure changes nothing else.
+    pub async fn set_away(&self, away: bool) {
+        // An empty value removes the attribute.
+        let value = if away { "1" } else { "" };
+        let attributes = HashMap::from([(AWAY.to_owned(), value.to_owned())]);
+        let _ = self
+            .room
+            .local_participant()
+            .set_attributes(attributes)
+            .await;
     }
 
     pub async fn close(self) {

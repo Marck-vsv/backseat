@@ -1,5 +1,5 @@
 // The real app transmits this PC's screen and sound, and a real Chrome watches.
-// Needs Windows, the test database, `npm run build` and the release build of audio-probe.
+// Needs Windows, the test database, `npm run build` and the release build of both probes.
 // It takes the focus for a moment, and plays quiet tones.
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
@@ -28,6 +28,7 @@ let chrome: Browser;
 let friend: Page;
 let tone: ChildProcess | undefined;
 let transmitter: ChildProcess | undefined;
+let game: ChildProcess | undefined;
 
 before(async () => {
   mkdirSync(shots, { recursive: true });
@@ -53,6 +54,7 @@ before(async () => {
 
 after(async () => {
   tone?.kill();
+  game?.kill();
   transmitter?.kill();
   await chrome?.close();
   await inside?.close();
@@ -267,6 +269,61 @@ test("pauses by the button and by the shortcut, and goes on while minimized", as
   await keepsMoving(friend);
 });
 
+test("shows a single window, and says when it is minimized or closed", async () => {
+  const size = ["--largura", "1280", "--altura", "720"];
+  game = spawn(path("target/release/video-probe.exe"), ["palco", ...size]);
+  const [handle, pid] = await new Promise<number[]>((resolve, reject) => {
+    game?.stdout?.once("data", (chunk: Buffer) => resolve(String(chunk).trim().split(" ").map(Number)));
+    game?.once("exit", () => reject(new Error("the test window did not open")));
+  });
+  const tell = (command: string) => game?.stdin?.write(`${command}\n`);
+  // The picker does not list windows yet.
+  const source = { handle, pid, quality: "1080p60", sound: false };
+  await app.evaluate((source) => {
+    const tauri = (window as unknown as { __TAURI_INTERNALS__: { invoke: Function } }).__TAURI_INTERNALS__;
+    return tauri.invoke("change_source", { source });
+  }, source);
+  const corners = () =>
+    friend.locator("video").evaluate((video: HTMLVideoElement) => {
+      const canvas = new OffscreenCanvas(100, 100);
+      const context = canvas.getContext("2d")!;
+      context.drawImage(video, 0, 0, 100, 100);
+      const points = [[5, 5], [95, 5], [5, 95], [95, 95]] as const;
+      return points.map(([x, y]) => [...context.getImageData(x, y, 1, 1).data.slice(0, 3)]);
+    });
+  const isTheWindow = async () => {
+    const expected = [[204, 0, 0], [0, 204, 0], [0, 0, 204], [128, 128, 128]];
+    const seen = await corners();
+    return seen.flat().every((value, at) => Math.abs(value - expected.flat()[at]!) < 20);
+  };
+  for (const limit = Date.now() + 10_000; !(await isTheWindow()); ) {
+    assert.ok(Date.now() < limit, `the friend sees ${JSON.stringify(await corners())}`);
+    await friend.waitForTimeout(200);
+  }
+  await keepsMoving(friend);
+  const notice = friend.getByText("Duda minimizou ou fechou a janela.");
+  assert.equal(await notice.count(), 0);
+
+  tell("minimizar");
+  await notice.waitFor();
+  assert.ok(await isTheWindow());
+  await friend.screenshot({ path: `${shots}app-friend-away.png` });
+  tell("restaurar");
+  await notice.waitFor({ state: "detached" });
+  await keepsMoving(friend);
+
+  tell("fechar");
+  await notice.waitFor();
+  await friend.waitForTimeout(4000);
+  assert.ok(await isTheWindow());
+  // Someone who comes now sees the same.
+  const late = await watchAs("Bia", friend.url());
+  await late.getByText("Duda minimizou ou fechou a janela.").waitFor();
+  await late.waitForFunction(() => (document.querySelector("video")?.videoWidth ?? 0) > 0);
+  await button(late, "Sair").click();
+  await app.getByText("Você está transmitindo").waitFor();
+});
+
 test("changes the source without leaving the air, and keeps going when someone leaves", async () => {
   const other = await watchAs("Bia", friend.url());
   await keepsMoving(other);
@@ -279,6 +336,7 @@ test("changes the source without leaving the air, and keeps going when someone l
   await start("Sem som", "Trocar agora").catch(() => {});
   await friend.getByText("Tela 1, 720p a 60 fps").waitFor();
   await friend.getByText("Sem som").waitFor();
+  await friend.getByText("Duda minimizou ou fechou a janela.").waitFor({ state: "detached" });
   await keepsMoving(friend);
   await button(app, "Parar").click();
   await app.getByText("Transmissão encerrada").waitFor();
