@@ -67,6 +67,7 @@
 	import hashed /assets/* web
 	import hashed /landing/* landing
 	import page / landing
+	import page /download landing
 	import page /* web
 }
 

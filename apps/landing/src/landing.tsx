@@ -18,11 +18,17 @@ export function Landing() {
   useEffect(() => {
     document.title = t("landing_title");
   }, [t]);
-  useEffect(() => enterOnScroll(page.current), []);
+  useEffect(() => {
+    // Coming from another page, the browser looks for the section before it exists.
+    document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: "instant" });
+    return enterOnScroll(page.current);
+  }, []);
   return (
     <div className="landing" ref={page}>
       <div id="topo">
-        <Header />
+        <Header>
+          <DownloadLink className="button-small">{t("landing_nav_download")}</DownloadLink>
+        </Header>
         <Opening />
       </div>
       <main>
@@ -63,9 +69,8 @@ function enterOnScroll(page: HTMLElement | null) {
   return () => observer.disconnect();
 }
 
-/** The API answers with the installer itself, so the page stays where it is. */
-const Download = ({ className, children }: { className: string; children: ReactNode }) => (
-  <a className={`button ${className}`} href="/api/download" download>
+const DownloadLink = ({ className, children }: { className: string; children: ReactNode }) => (
+  <a className={`button ${className}`} href="/download">
     {children}
   </a>
 );
@@ -77,25 +82,26 @@ const Brand = () => (
   </>
 );
 
-function Header() {
+/** The links also work from the download page. */
+export function Header({ children }: { children?: ReactNode }) {
   const { t } = useI18n();
   return (
     <header>
       <nav className="wrap" aria-label={t("landing_nav")}>
-        <a className="brand" href="#topo">
+        <a className="brand" href="/#topo">
           <Brand />
         </a>
         <span className="nav-links">
-          <a href="#como">{t("landing_nav_how")}</a>
-          <a href="#som">{t("landing_nav_sound")}</a>
-          <a href="#cifra">{t("landing_nav_encryption")}</a>
-          <a href="#duvidas">{t("landing_nav_questions")}</a>
+          <a href="/#como">{t("landing_nav_how")}</a>
+          <a href="/#som">{t("landing_nav_sound")}</a>
+          <a href="/#cifra">{t("landing_nav_encryption")}</a>
+          <a href="/#duvidas">{t("landing_nav_questions")}</a>
         </span>
         <span className="nav-actions">
-          <a className="nav-join" href="#entrar">
+          <a className="nav-join" href="/#entrar">
             {t("landing_nav_join")}
           </a>
-          <Download className="button-small">{t("landing_nav_download")}</Download>
+          {children}
         </span>
       </nav>
     </header>
@@ -122,10 +128,10 @@ function Opening() {
         </div>
         <div className="opening-side">
           <p className="text">{t("landing_hero_about")}</p>
-          <Download className="button-gold">
+          <DownloadLink className="button-gold">
             <WindowsLogo />
             {t("landing_download")}
-          </Download>
+          </DownloadLink>
           <a className="arrow-link" href="#entrar">
             {t("landing_watch")} <Icon name="arrow" size={20} />
           </a>
@@ -477,10 +483,10 @@ function Ending() {
             <p data-enter>{t("landing_end_text")}</p>
           </div>
           <div className="ending-side" data-enter>
-            <Download className="button-dark">
+            <DownloadLink className="button-dark">
               <WindowsLogo />
               {t("landing_download")}
-            </Download>
+            </DownloadLink>
             <div className="ending-warning">
               <Icon name="info" size={22} />
               <span>
@@ -502,7 +508,7 @@ function Ending() {
   );
 }
 
-function Footer() {
+export function Footer() {
   const { t } = useI18n();
   return (
     <footer>

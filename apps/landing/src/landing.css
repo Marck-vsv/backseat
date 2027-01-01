@@ -1330,6 +1330,37 @@ footer .wrap {
   }
 }
 
+/* Download */
+
+.download {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+
+  main {
+    flex: 1;
+    box-sizing: border-box;
+    width: 100%;
+    padding-bottom: clamp(56px, 7.4vw, 108px);
+  }
+
+  .ending-warning {
+    color: var(--on-action);
+  }
+}
+
+/* Keeps its place while empty, so that nothing moves when the link shows up. */
+.download-retry {
+  min-height: 44px;
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 600;
+  }
+}
+
 /* Smaller screens */
 
 @media (max-width: 1080px) {

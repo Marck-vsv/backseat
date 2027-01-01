@@ -191,6 +191,10 @@ export const en = {
   landing_hero_text: "They open a link and watch. Nothing to install.",
   landing_hero_about:
     "You stream from the app, with your screen and game sound. Keep talking on Discord.",
+  landing_download_title: "Download Backseat",
+  landing_download_heading: "Download",
+  landing_download_text: "Only the person streaming needs the app. To watch, the room link is enough.",
+  landing_download_retry: "Download didn't start?",
   landing_download: "Download for Windows",
   landing_watch: "Watch in the browser",
   landing_free: "Windows 11, free and open source",

@@ -182,7 +182,7 @@ Tudo roda em uma máquina só, descrito em `infra/compose.yml`:
 
 | Contêiner | O que faz | Aberto para a internet |
 | --- | --- | --- |
-| `web` | Caddy: HTTPS, a landing na raiz, as salas nos outros endereços, e o repasse para a API e o LiveKit | 80 e 443 TCP |
+| `web` | Caddy: HTTPS, a landing na raiz e em `/download`, as salas nos outros endereços, e o repasse para a API e o LiveKit | 80 e 443 TCP |
 | `livekit` | Mídia e TURN | 7881 TCP, 7882 UDP e 443 UDP |
 | `api` | Salas, presença e envelopes | |
 | `postgres` | Banco | |
@@ -275,7 +275,7 @@ Sem pessoa nem sala como label.
 
 O app procura uma versão nova ao abrir e a cada 3 minutos, e mostra um botão na barra do topo. Ele também fica em Configurações. A API responde qual versão cada app instala, e os instaladores ficam nos lançamentos do GitHub.
 
-Os botões de baixar da landing usam `/api/download`, que leva direto ao instalador da versão mais nova.
+Os botões de baixar da landing abrem `/download`. O botão dessa tela usa `/api/download`, que leva direto ao instalador da versão mais nova.
 
 - **Só instala o que a nossa chave assinou.** A assinatura cobre também o número da versão. Um servidor adulterado não consegue entregar outro programa, nem uma versão antiga com número novo.
 - **Quem transmite não é interrompido.** O instalador fecha o app. Por isso, a janela e o Rust recusam atualizar durante uma transmissão, mesmo pausada.

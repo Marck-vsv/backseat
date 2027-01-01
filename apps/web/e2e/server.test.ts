@@ -125,6 +125,10 @@ test("serves the landing at the root, which leads to a room", async () => {
   const problems: string[] = [];
   page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
   await page.goto(WEB_URL);
+  await page.getByRole("link", { name: "Baixar para Windows" }).first().click();
+  await page.waitForURL(`${WEB_URL}/download`);
+  assert.equal(await page.getByRole("link", { name: "Baixar para Windows" }).getAttribute("href"), "/api/download");
+  await page.getByRole("link", { name: "Entrar numa sala" }).click();
   const field = page.getByLabel("Link ou código da sala");
   await field.fill("oi");
   await field.press("Enter");

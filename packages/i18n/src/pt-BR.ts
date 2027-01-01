@@ -191,6 +191,10 @@ export const ptBR: Messages = {
   landing_hero_text: "Eles abrem um link e assistem, sem instalar nada.",
   landing_hero_about:
     "Você transmite pelo app, com a tela e o som do jogo. A conversa continua no Discord.",
+  landing_download_title: "Baixar o Backseat",
+  landing_download_heading: "Baixar o",
+  landing_download_text: "Só quem vai transmitir precisa do app. Pra assistir, basta o link da sala.",
+  landing_download_retry: "Seu download não iniciou?",
   landing_download: "Baixar para Windows",
   landing_watch: "Assistir no navegador",
   landing_free: "Windows 11, de graça e com código aberto",
