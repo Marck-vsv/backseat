@@ -8,7 +8,7 @@ on:
 permissions: {}
 
 concurrency:
-  # A commit on main always finishes its own run: release-trigger.yml waits for it.
+  # A commit on main always finishes its own run, even if another one comes right after.
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 

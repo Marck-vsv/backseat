@@ -19,8 +19,7 @@
     "app": "npm run tauri -w @backseat/desktop -- dev",
     "installer": "npm run tauri -w @backseat/desktop -- build",
     "release": "node scripts/release.mjs",
-    "release:fast": "node scripts/release.mjs --fast",
-    "tag": "node scripts/tag.mjs"
+    "release:fast": "node scripts/release.mjs --fast"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

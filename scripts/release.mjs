@@ -1,7 +1,7 @@
 // Builds, signs and publishes a version of the Windows app. Nothing leaves this PC before the
 // person says so. Usage: npm run release [VERSION]. Without one, it is the next patch.
-// `npm run release:fast [VERSION] ["WHAT CHANGED"]` asks nothing, and ends like a release made
-// by GitHub: the server updated and the version on hold.
+// `npm run release:fast [VERSION] ["WHAT CHANGED"]` asks nothing, updates the server too, and
+// leaves the version on hold.
 import { spawn } from "node:child_process";
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -14,18 +14,18 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const REPOSITORY = "Marck-vsv/backseat";
 const KEY = process.env.TAURI_SIGNING_PRIVATE_KEY ?? join(homedir(), ".tauri", "backseat.key");
-export const VERSION_FILES = ["apps/desktop/package.json", "package-lock.json"];
+const VERSION_FILES = ["apps/desktop/package.json", "package-lock.json"];
 const SERVER = ["compose", "-f", "infra/compose.yml"];
 const RELEASES = [...SERVER, "exec", "-T", "api", "backseat-api", "release"];
 const SERVER_DOCKER = { DOCKER_CONTEXT: process.env.DOCKER_CONTEXT ?? "backseat" };
 
-export class Stop extends Error {}
+class Stop extends Error {}
 
 const read = (path) => readFileSync(join(root, path), "utf8");
-export const step = (text) => console.log(`\n> ${text}`);
+const step = (text) => console.log(`\n> ${text}`);
 
 /** With `show`, the output goes to the terminal instead of being returned. */
-export function run(command, args, { env, show = false } = {}) {
+function run(command, args, { env, show = false } = {}) {
   return new Promise((resolve, reject) => {
     const stdio = ["ignore", show ? "inherit" : "pipe", show ? "inherit" : "pipe"];
     const child = spawn(command, args, { cwd: root, env: { ...process.env, ...env }, stdio });
@@ -41,7 +41,7 @@ export function run(command, args, { env, show = false } = {}) {
   });
 }
 
-export const npm = (args, options) => run(process.execPath, [process.env.npm_execpath, ...args], options);
+const npm = (args, options) => run(process.execPath, [process.env.npm_execpath, ...args], options);
 const tauri = (args, options) => run(process.execPath, [join(root, "node_modules/@tauri-apps/cli/tauri.js"), ...args], options);
 
 /** Lines that come from a pipe, which arrive all at once. */
@@ -99,7 +99,7 @@ async function isAccused(installer) {
   return run(program, args).then(() => false, () => true);
 }
 
-export async function chooseVersion(asked) {
+async function chooseVersion(asked) {
   const current = JSON.parse(read(VERSION_FILES[0])).version;
   const tags = (await run("git", ["ls-remote", "--tags", "origin"])).match(/(?<=refs\/tags\/v)\d+\.\d+\.\d+$/gm) ?? [];
   const latest = tags.reduce((newest, tag) => (isNewer(tag, newest) ? tag : newest), "0.0.0");
@@ -112,12 +112,8 @@ export async function chooseVersion(asked) {
   return { version, current };
 }
 
-/** From `[VERSION] ["WHAT CHANGED"]`. */
-export const readArguments = ([first, second]) =>
-  /^\d+\.\d+\.\d+$/.test(first ?? "") ? { asked: first, text: second } : { text: first };
-
 /** The commits since the last version, one per line. */
-export async function changesSinceLast() {
+async function changesSinceLast() {
   const last = await run("git", ["describe", "--tags", "--abbrev=0", "--match", "v*"]);
   const commits = (await run("git", ["log", "--reverse", "--format=- %s", `${last}..HEAD`])).split("\n");
   const changes = commits.filter((line) => line && !line.startsWith("- chore(desktop): versão"));
@@ -161,14 +157,10 @@ async function checkPassword(password) {
   }
 }
 
-export function stopWith(error) {
-  console.error(`\nParou: ${error instanceof Stop ? error.message : error.stack}`);
-  process.exitCode = 1;
-}
-
 async function main() {
   const fast = process.argv.includes("--fast");
-  const { asked, text } = readArguments(process.argv.slice(2).filter((argument) => argument !== "--fast"));
+  const [first, second] = process.argv.slice(2).filter((argument) => argument !== "--fast");
+  const [asked, text] = /^\d+\.\d+\.\d+$/.test(first ?? "") ? [first, second] : [undefined, first];
   step("Conferindo o repositório, o GitHub e o servidor");
   if (!existsSync(KEY)) throw new Stop(`a chave não está em ${KEY}`);
   const domain = existsSync(join(root, "infra/.env")) && /^DOMAIN=(\S+)/m.exec(read("infra/.env"))?.[1];
@@ -260,6 +252,9 @@ async function main() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // The build ends by itself with Ctrl+C, and then the version goes back to what it was.
   process.on("SIGINT", () => {});
-  await main().catch(stopWith);
+  await main().catch((error) => {
+    console.error(`\nParou: ${error instanceof Stop ? error.message : error.stack}`);
+    process.exitCode = 1;
+  });
   process.stdin.unref?.();
 }

@@ -210,7 +210,7 @@ Sempre:
 docker --context backseat compose -f infra/compose.yml up -d --build --wait
 ```
 
-O código vai do PC para a máquina e compila lá. A versão antiga continua no ar enquanto isso, e depois só troca o que mudou. Trocar a API ou o `web` derruba as conexões por alguns segundos. Cada [versão do app](#publicar-uma-versão) publicada por tag também faz isso sozinha, na própria máquina. Para voltar atrás, abra o commit anterior e repita o comando.
+O código vai do PC para a máquina e compila lá. A versão antiga continua no ar enquanto isso, e depois só troca o que mudou. Trocar a API ou o `web` derruba as conexões por alguns segundos. O [`release:fast`](#publicar-uma-versão) também faz isso. Para voltar atrás, abra o commit anterior e repita o comando.
 
 O app precisa ser compilado com o endereço: `VITE_SERVER=https://DOMINIO`.
 
@@ -286,33 +286,19 @@ Os botões de baixar da landing usam `/api/download`, que leva direto ao instala
 ### Publicar uma versão
 
 ```sh
-npm run tag
-```
-
-Precisa da `main` sem mudanças pendentes. Roda os testes rápidos, sobe o número, faz o commit e envia a `main` com a tag, sem perguntar nada. O número e o texto da Release são opcionais: `npm run tag 0.2.0 "O que mudou"`. Sem o texto, valem os commits desde a última versão. Uma tag enviada não pode ser trocada nem apagada.
-
-Daí em diante, é tudo no GitHub, menos oferecer a versão:
-
-1. `release-trigger.yml` confere que a tag está na `main`, espera os testes desse commit e aciona o repositório privado `backseat-deploy`. O único segredo daqui é o token que faz isso.
-2. O `backseat-deploy` gera o instalador, assina, cria a Release com a mensagem da tag, atualiza o servidor e registra a versão **interrompida**. Nenhum app a recebe ainda.
-3. Depois de conferir o instalador da Release, libere:
-
-```sh
-docker --context backseat compose -f infra/compose.yml exec api backseat-api release resume 0.1.6
-gh release edit v0.1.6 --latest
-```
-
-Se um passo falhar, use "Re-run failed jobs" na execução do `backseat-deploy`, em até 7 dias. A atualização do servidor derruba as conexões por alguns segundos, então evite publicar com gente nas salas.
-
-### Publicar do PC
-
-Mais rápido, porque reaproveita o que o PC já compilou, e não depende do GitHub Actions:
-
-```sh
 npm run release:fast
 ```
 
-Termina igual à tag: Release criada, servidor atualizado e versão interrompida até você liberar. Aceita o número e o texto da mesma forma. Só pergunta a senha da chave na primeira vez, e a guarda em `~/.tauri/backseat.key.password`, que só a sua conta do Windows abre. Para esquecê-la, apague esse arquivo. Não espera os testes do GitHub, e para sozinho se o Defender acusar o instalador.
+Testa, gera o instalador, assina, cria a Release, atualiza o servidor e registra a versão **interrompida**: nenhum app a recebe até você liberar. Não pergunta nada, a não ser a senha da chave na primeira vez, que fica em `~/.tauri/backseat.key.password` e só a sua conta do Windows abre. Para esquecê-la, apague esse arquivo.
+
+O número e o texto da Release são opcionais: `npm run release:fast 0.2.0 "O que mudou"`. Sem o texto, valem os commits desde a última versão. Ele não espera os testes do GitHub, e para se o Defender acusar o instalador. Atualizar o servidor derruba as conexões por alguns segundos, então evite publicar com gente nas salas.
+
+Depois de conferir o instalador, libere:
+
+```sh
+docker --context backseat compose -f infra/compose.yml exec api backseat-api release resume 0.1.8
+gh release edit v0.1.8 --latest
+```
 
 Para conferir antes e oferecer na hora, sem atualizar o servidor, use `npm run release`, descrito abaixo.
 
