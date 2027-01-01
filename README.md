@@ -210,7 +210,7 @@ Sempre:
 docker --context backseat compose -f infra/compose.yml up -d --build --wait
 ```
 
-O código vai do PC para a máquina e compila lá. A versão antiga continua no ar enquanto isso, e depois só troca o que mudou. Trocar a API ou o `web` derruba as conexões por alguns segundos. Para voltar atrás, abra o commit anterior e repita o comando.
+O código vai do PC para a máquina e compila lá. A versão antiga continua no ar enquanto isso, e depois só troca o que mudou. Trocar a API ou o `web` derruba as conexões por alguns segundos. Cada [versão do app](#publicar-uma-versão) publicada por tag também faz isso sozinha, na própria máquina. Para voltar atrás, abra o commit anterior e repita o comando.
 
 O app precisa ser compilado com o endereço: `VITE_SERVER=https://DOMINIO`.
 
@@ -285,6 +285,31 @@ Os botões de baixar da landing usam `/api/download`, que leva direto ao instala
 
 ### Publicar uma versão
 
+Uma tag na `main` faz tudo, menos oferecer a versão:
+
+```sh
+npm version 0.1.6 -w @backseat/desktop --no-git-tag-version
+git commit -am "chore(desktop): versão 0.1.6"
+git push origin main
+git tag -a v0.1.6 -m "O que mudou"
+git push origin v0.1.6
+```
+
+1. `release-trigger.yml` confere que a tag está na `main`, espera os testes desse commit e aciona o repositório privado `backseat-deploy`. O único segredo daqui é o token que faz isso.
+2. O `backseat-deploy` gera o instalador, assina, cria a Release com a mensagem da tag, atualiza o servidor e registra a versão **interrompida**. Nenhum app a recebe ainda.
+3. Depois de conferir o instalador da Release, libere:
+
+```sh
+docker --context backseat compose -f infra/compose.yml exec api backseat-api release resume 0.1.6
+gh release edit v0.1.6 --latest
+```
+
+Se um passo falhar, use "Re-run failed jobs" na execução do `backseat-deploy`, em até 7 dias. A atualização do servidor derruba as conexões por alguns segundos, então evite publicar com gente nas salas.
+
+### Publicar do PC
+
+A reserva, sem o GitHub Actions. Não atualiza o servidor, e a versão é oferecida na hora.
+
 ```sh
 npm run release
 ```
@@ -311,7 +336,7 @@ docker --context backseat compose -f infra/compose.yml exec api backseat-api rel
 docker --context backseat compose -f infra/compose.yml exec api backseat-api release hold 0.1.1
 ```
 
-Vale na hora, sem reiniciar a API. Quem ainda não atualizou, ou baixa pela landing, recebe a versão anterior a ela, ou nada. `release resume` volta a oferecer, e `release` mostra a lista.
+Vale na hora, sem reiniciar a API. Quem ainda não atualizou, ou baixa pela landing, recebe a versão anterior a ela, ou nada. `release resume` volta a oferecer, `release add --hold` registra uma já interrompida, e `release` mostra a lista.
 
 Quem já instalou não volta sozinho: publique o código anterior com um número maior.
 
@@ -368,7 +393,7 @@ Falta uma reserva para PC sem codificador na GPU.
 | `npm run build` e `npm run e2e:update` | Um app de teste, com outro nome e uma chave temporária, se atualiza de verdade | Windows, banco e LiveKit |
 | `npm run build` e `npm run e2e:app` | O app de verdade: transmitir, pausar, trocar de fonte e não devolver o som dos amigos | O mesmo, mais o `audio-probe` compilado com `--release` |
 
-Por enquanto não há verificação automática no GitHub: rode a tabela, `cargo fmt --check` e `cargo clippy --workspace --all-targets -- -D warnings` antes de cada envio.
+A cada envio à `main` e em todo PR, o GitHub roda as três primeiras linhas, `cargo fmt --check` e `cargo clippy --workspace --all-targets -- -D warnings`. Ficam de fora os testes que precisam de tela, GPU, Chrome ou LiveKit: rode-os no PC.
 
 O `e2e:update` instala e remove o "Backseat Teste", sem mexer no seu Backseat, e também transmite a tela em uma sala local.
 
