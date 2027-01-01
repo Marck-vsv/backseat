@@ -383,41 +383,37 @@ button {
   gap: 14px;
 }
 
+/* What is inside is placed by `arrange.ts`. */
 .tiles {
-  width: 100%;
-  margin: 0 auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  position: relative;
+  flex: 1;
+}
 
-  &[data-layout="one"] {
-    max-width: 790px;
-  }
-
-  &[data-layout="many"] {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
-  }
+.tile,
+.tiles > .queued {
+  position: absolute;
 }
 
 .tile {
-  position: relative;
   container-type: inline-size;
-  min-width: 0;
   border-radius: 16px;
   overflow: hidden;
   background: var(--media);
   box-shadow: 0 12px 32px var(--shadow);
 
-  > video {
+  > :is(video, canvas) {
+    position: absolute;
+    inset: 0;
     display: block;
     width: 100%;
-    aspect-ratio: 16 / 9;
-    background: var(--media);
+    height: 100%;
+    aspect-ratio: auto;
+    object-fit: contain;
   }
 }
 
 /* One stream takes the window, or the whole screen, and the rest goes to a menu over it. */
-.room[data-focused="true"] {
+.room[data-filled="true"] {
   .room-layout {
     padding: 0;
   }
@@ -436,22 +432,9 @@ button {
     gap: 0;
   }
 
-  .tiles {
-    flex: 1;
-  }
-
   .tile {
     border-radius: 0;
     box-shadow: none;
-
-    > :is(video, canvas) {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      aspect-ratio: auto;
-      object-fit: contain;
-    }
   }
 
   /* Only the button that turns the sound on, above the bar. */
@@ -486,7 +469,7 @@ button {
 
   .queued {
     flex: none;
-    max-width: none;
+    position: relative;
   }
 }
 
@@ -517,6 +500,8 @@ button {
   position: absolute;
   left: 12px;
   top: 12px;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
   background: var(--page);
   border-radius: 10px;
   padding: 8px 14px;
@@ -612,6 +597,49 @@ button {
   }
 }
 
+/* With a mouse there is one more button, and the name needs the room. */
+@media (hover: hover) {
+  @container (max-width: 400px) {
+    .tile-range {
+      display: none;
+    }
+  }
+}
+
+/* Focusing on it brings the rest back. */
+@container (max-width: 340px) {
+  .tile-bar {
+    left: 6px;
+    right: 6px;
+    bottom: 6px;
+    gap: 0;
+    padding-left: 10px;
+
+    .tile-range,
+    .tile-size,
+    .tile-silent {
+      display: none;
+    }
+
+    .icon-button {
+      width: 36px;
+      height: 36px;
+    }
+  }
+
+  .tile-details {
+    display: none;
+  }
+
+  .tile-no-key {
+    padding: 8px 12px 48px;
+
+    span {
+      display: none;
+    }
+  }
+}
+
 .tile-silent {
   font-size: 13px;
   padding-right: 6px;
@@ -624,45 +652,46 @@ button {
   border-radius: 10px;
   display: grid;
   place-items: center;
+
+  &[data-on="true"] {
+    background: var(--tint);
+    color: var(--accent);
+  }
 }
 
-.queue {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 14px;
-}
-
+/* A stream that nobody opened here, or that waits in the menu. */
 .queued {
-  position: relative;
-  flex: 1 1 160px;
-  min-width: 0;
-  max-width: 196px;
   aspect-ratio: 16 / 9;
   border-radius: 14px;
   overflow: hidden;
   background: var(--media);
 
-  [data-alone="true"] > & {
-    max-width: 300px;
-  }
-
-  > button {
+  .icon-button {
     position: absolute;
-    left: 50%;
-    top: 42%;
-    transform: translate(-50%, -50%);
-    min-height: 44px;
-    padding: 0 18px;
+    right: 6px;
+    top: 6px;
+    width: 36px;
+    height: 36px;
     border: 1px solid var(--edge);
-    border-radius: 12px;
     background: var(--bar);
-    backdrop-filter: var(--frost);
-    font-weight: 700;
   }
 }
 
-.queued > :is(video, canvas) {
+.queued-watch {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--bar);
+  backdrop-filter: var(--frost);
+  font-weight: 700;
+}
+
+.queued > video {
   display: block;
   width: 100%;
   height: 100%;
@@ -852,14 +881,28 @@ button {
     padding: 0;
   }
 
-  li {
+  li,
+  li > button {
     display: flex;
     align-items: center;
     gap: 10px;
     min-height: 52px;
     padding: 0 8px;
     border-radius: 10px;
+  }
 
+  li > button {
+    flex: 1;
+    min-width: 0;
+    margin: 0 -8px;
+    text-align: left;
+
+    &:hover {
+      background: var(--raise-low);
+    }
+  }
+
+  li {
     &[data-watching="true"] {
       background: var(--raise);
     }

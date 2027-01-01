@@ -263,8 +263,11 @@ test("lets through only the programs that were chosen", async () => {
   });
 });
 
-test("shows the own screen in the middle, enlarged or set aside", async () => {
+test("shows the own screen only when asked, enlarged or set aside", async () => {
   const own = app.getByRole("region", { name: "Sua tela" });
+  assert.equal(await own.count(), 0);
+  await button(app, "Ver sua tela").click();
+  await app.waitForTimeout(500);
   const width = async () => (await own.boundingBox())?.width ?? 0;
   const before = await width();
   assert.ok(before > 700, `only ${before} px`);

@@ -46,6 +46,14 @@ export const SizeIcon = ({ enlarged }: { enlarged: boolean }) => (
   </Icon>
 );
 
+/** One large picture over a row of small ones. */
+export const FocusIcon = () => (
+  <Icon size={21}>
+    <rect x="3" y="4" width="18" height="10" rx="2" />
+    <path d="M3.5 19 H7 M10.25 19 H13.75 M17 19 H20.5" />
+  </Icon>
+);
+
 export const StreamsIcon = () => (
   <Icon size={21}>
     <rect x="3" y="8" width="14" height="11" rx="2" />

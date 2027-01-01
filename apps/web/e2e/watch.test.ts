@@ -26,7 +26,7 @@ let output = "";
 before(async () => {
   mkdirSync(shots, { recursive: true });
   stop = await startServices("preview");
-  const args = ["sala", "--padrao", "--nome", "Ana", "--segundos", "110"];
+  const args = ["sala", "--padrao", "--nome", "Ana", "--segundos", "130"];
   args.push("--api", API_URL, "--web", WEB_URL);
   if (process.env.E2E_GPU) args.push("--placa", process.env.E2E_GPU);
   transmitter = spawn(probe, args);
@@ -260,7 +260,7 @@ test("tells that the room has closed, in both languages", async () => {
 });
 
 test("fills the window or the screen, with the other streams in a menu", async () => {
-  const args = ["sala", "--padrao", "--nome", "Caio", "--segundos", "60", "--api", API_URL];
+  const args = ["sala", "--padrao", "--nome", "Caio", "--segundos", "90", "--api", API_URL];
   other = spawn(probe, [...args, "--codigo", new URL(link).pathname.replace("/join/", "")], { stdio: "ignore" });
   const page = await enter("Bia");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
@@ -316,6 +316,49 @@ test("fills the window or the screen, with the other streams in a menu", async (
   assert.equal(await page.locator(".tile").count(), 2);
   await page.mouse.move(400, 200);
   await page.screenshot({ path: `${shots}two-streams.png` });
+
+  const box = async (name: string) => (await tile(name).boundingBox())!;
+  const level = (at: number) => page.locator("audio").nth(at).evaluate((audio: HTMLAudioElement) => audio.volume);
+  const levels = async () => [await level(0), await level(1)];
+  const scrolls = () => page.evaluate(() => document.documentElement.scrollHeight > innerHeight);
+  assert.deepEqual(await levels(), [1, 1]);
+  const before = await box("Ana");
+  await button("Focar em Caio").click();
+  await page.screenshot({ path: `${shots}focus.png` });
+  const [large, small] = [await box("Caio"), await box("Ana")];
+  assert.ok(large.width > before.width && large.width > 2.5 * small.width, `${large.width} and ${small.width} px`);
+  assert.ok(small.y >= large.y + large.height);
+  assert.ok(!(await scrolls()));
+  assert.deepEqual(await levels(), [0, 1]);
+  await tile("Ana").hover();
+  await button("Ligar o som de Ana").click();
+  assert.deepEqual(await levels(), [1, 1]);
+  // It is still on in the whole window.
+  await button("Aumentar a tela de Caio").click();
+  assert.deepEqual(await levels(), [1, 1]);
+  await button("Outras transmissões").click();
+  await button("Tirar o som de Ana").click();
+  assert.deepEqual(await levels(), [0, 1]);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await button("Focar em Ana").click();
+  assert.deepEqual(await levels(), [1, 0]);
+  await button("Tirar o foco de Ana").click();
+  assert.deepEqual(await levels(), [1, 1]);
+  assert.deepEqual(await box("Ana"), before);
+
+  const person = (name: string) => page.locator("aside li button", { hasText: name });
+  await person("Caio").click();
+  await button("Assistir Caio").waitFor();
+  assert.equal(await page.locator(".tile").count(), 1);
+  await page.screenshot({ path: `${shots}one-and-card.png` });
+  await person("Caio").click();
+  await tile("Caio").waitFor();
+  assert.equal(await person("Caio").getAttribute("aria-pressed"), "true");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${shots}two-streams-phone.png`, fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
   await tile("Caio").getByRole("button", { name: "Tela cheia" }).click();
   await button("Sair da tela cheia").waitFor();
   await page.keyboard.press("Escape");

@@ -1,18 +1,21 @@
-import { loadVolume, type RemoteVideoTrack, saveVolume, type Stream, type Volume } from "@backseat/room";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { RemoteVideoTrack, Stream } from "@backseat/room";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { isTouch } from "./full-screen.ts";
 import { useI18n } from "./i18n.tsx";
-import { FullScreenIcon, KeyIcon, SizeIcon, SoundIcon, StopIcon } from "./icons.tsx";
+import { FullScreenIcon, KeyIcon, SizeIcon, StopIcon } from "./icons.tsx";
+import { isMuted, MuteButton, type SoundProps } from "./volume.tsx";
 
 interface TileProps {
+  style: CSSProperties | undefined;
   stream: Stream;
-  name: string;
+  sound: SoundProps;
   source: string;
   hasKey: boolean;
   reconnecting: boolean;
   enlarged: boolean;
-  /** More buttons for the bar. */
+  /** More buttons for the bar, before and after the one that resizes. */
+  focus: ReactNode;
   actions: ReactNode;
   onResize(video: HTMLVideoElement | null): void;
   onStop(): void;
@@ -43,13 +46,12 @@ function useWhenReady(newest: RemoteVideoTrack | undefined): RemoteVideoTrack | 
 }
 
 export function Tile(props: TileProps) {
-  const { stream, name, source, hasKey, reconnecting, enlarged, actions, onResize, onStop } = props;
-  const { audio, hasSound, height, frameRate } = stream;
+  const { style, stream, sound, source, hasKey, reconnecting, enlarged, onResize, onStop } = props;
+  const { name, volume } = sound;
+  const { hasSound, height, frameRate } = stream;
   const video = useWhenReady(stream.video);
   const { t } = useI18n();
   const videoElement = useRef<HTMLVideoElement>(null);
-  const audioElement = useRef<HTMLAudioElement>(null);
-  const [volume, setVolume] = useState(() => loadVolume(name));
 
   useEffect(() => {
     const element = videoElement.current;
@@ -65,30 +67,12 @@ export function Tile(props: TileProps) {
     };
   }, []);
 
-  useEffect(() => {
-    const element = audioElement.current;
-    if (!audio || !element) return;
-    audio.attach(element);
-    return () => void audio.detach(element);
-  }, [audio]);
-
-  useEffect(() => {
-    audio?.setVolume(volume.muted ? 0 : volume.level / 100);
-  }, [audio, volume]);
-
-  const change = (next: Volume) => {
-    setVolume(next);
-    saveVolume(name, next);
-  };
-  const muted = volume.muted || volume.level === 0;
-  const muteLabel = t(muted ? "stream_unmute" : "stream_mute", { name });
   const sizeLabel = t(enlarged ? "stream_reduce" : "stream_enlarge", { name });
   const stopLabel = t("stream_stop", { name });
   const details = height && frameRate ? `${source}, ${t("quality", { height, frameRate })}` : source;
   return (
-    <section className="tile" aria-label={t("stream_of", { name })}>
+    <section className="tile" style={style} aria-label={t("stream_of", { name })}>
       <video ref={videoElement} autoPlay playsInline muted />
-      <audio ref={audioElement} autoPlay />
       {!hasKey && (
         <div className="tile-no-key" role="status">
           <KeyIcon />
@@ -110,29 +94,23 @@ export function Tile(props: TileProps) {
         </div>
         {hasSound && hasKey && (
           <>
-            <button
-              className="icon-button"
-              type="button"
-              aria-label={muteLabel}
-              title={muteLabel}
-              onClick={() => change({ level: volume.level || 50, muted: !muted })}
-            >
-              <SoundIcon off={muted} />
-            </button>
+            <MuteButton {...sound} />
             <input
+              className="tile-range"
               type="range"
               min={0}
               max={100}
               value={volume.level}
               aria-label={t("stream_volume", { name })}
-              onChange={(event) => change({ level: event.target.valueAsNumber, muted: false })}
+              onChange={(event) => sound.onChange({ level: event.target.valueAsNumber, muted: false })}
             />
-            <span className="tile-level">{muted ? t("stream_muted") : `${volume.level}%`}</span>
+            <span className="tile-level">{isMuted(volume) ? t("stream_muted") : `${volume.level}%`}</span>
           </>
         )}
         {!hasSound && <span className="tile-silent">{t("stream_silent")}</span>}
+        {props.focus}
         <button
-          className="icon-button"
+          className="icon-button tile-size"
           type="button"
           aria-label={sizeLabel}
           title={sizeLabel}
@@ -140,7 +118,7 @@ export function Tile(props: TileProps) {
         >
           {isTouch() ? <FullScreenIcon full={enlarged} /> : <SizeIcon enlarged={enlarged} />}
         </button>
-        {actions}
+        {props.actions}
         <button className="icon-button" type="button" aria-label={stopLabel} title={stopLabel} onClick={onStop}>
           <StopIcon />
         </button>

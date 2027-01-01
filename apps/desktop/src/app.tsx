@@ -22,7 +22,7 @@ import { type Live, Transmission } from "./transmission.ts";
 import { updateEngine, Updates } from "./updates.ts";
 
 /** Each picture costs the processor some, so the small one comes less often. */
-const PREVIEW = { large: { detail: 1280, every: 150 }, small: { detail: 480, every: 1000 } };
+const PREVIEW = { detail: 1280, every: 150 };
 /** Time to say goodbye to the server when the window closes. */
 const GOODBYE = 1000;
 /** Some people leave the app open for days. */
@@ -154,13 +154,13 @@ export function App({ preferences, onPreferences }: AppProps) {
   };
   const host: RoomHost = {
     own: live && toOwn(live, t),
-    preview: (large) =>
+    preview: () =>
       last && (
         <ScreenPicture
           key={"screen" in last ? last.screen : last.handle}
           picture={last}
           frozen={!!live?.paused}
-          {...(large ? PREVIEW.large : PREVIEW.small)}
+          {...PREVIEW}
         />
       ),
     shortcut: SHORTCUT,
