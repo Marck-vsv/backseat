@@ -14,8 +14,9 @@ use crate::publish::{self, Access, MediaKey, Publisher};
 use crate::source::{Source, TestPattern};
 use crate::viewer::{self, Role, Stats};
 use backseat_capture::screen::encoder::{Encoder, Settings};
-use backseat_capture::screen::gpu::{Adapter, Converter, Gpu, Monitor};
-use backseat_capture::screen::source::ScreenCapture;
+use backseat_capture::screen::gpu::{Adapter, Converter, Gpu, Monitor, Size};
+use backseat_capture::screen::source::{ScreenCapture, Target};
+use backseat_capture::screen::window::Window;
 
 const VIEWER_TIMEOUT: Duration = Duration::from_secs(30);
 const PROGRESS_INTERVAL: Duration = Duration::from_secs(5);
@@ -47,7 +48,20 @@ impl Session {
 
 pub enum Input<'a> {
     Screen(&'a Monitor),
+    Window(&'a Window),
     Pattern,
+}
+
+impl Input<'_> {
+    /// Also gives the size of the first images.
+    pub fn open(&self, gpu: &Gpu, size: Size) -> windows::core::Result<(Source, Size)> {
+        let capture = |target| ScreenCapture::start(gpu, target).map(Source::Screen);
+        Ok(match self {
+            Self::Screen(monitor) => (capture(Target::Monitor(monitor))?, monitor.size),
+            Self::Window(window) => (capture(Target::Window(window.id))?, window.size),
+            Self::Pattern => (Source::Pattern(TestPattern::new(gpu, size, false)?), size),
+        })
+    }
 }
 
 #[derive(Default)]
@@ -196,16 +210,7 @@ pub fn run(
 ) -> Result<Report, String> {
     let failed = |e: windows::core::Error| e.to_string();
     let gpu = Gpu::new(adapter).map_err(failed)?;
-    let (mut source, source_size) = match input {
-        Input::Screen(monitor) => (
-            Source::Screen(ScreenCapture::start(&gpu, monitor).map_err(failed)?),
-            monitor.size,
-        ),
-        Input::Pattern => (
-            Source::Pattern(TestPattern::new(&gpu, settings.size).map_err(failed)?),
-            settings.size,
-        ),
-    };
+    let (mut source, source_size) = input.open(&gpu, settings.size).map_err(failed)?;
     let mut converter = Converter::new(&gpu, source_size, settings.size).map_err(failed)?;
 
     let token = crate::server::token(publish::IDENTITY, true)?;
@@ -260,7 +265,7 @@ pub fn run(
         tick += 1;
         let step = Instant::now();
 
-        let converted = source.latest(|image| converter.convert(image));
+        let converted = source.latest(|image, size| converter.convert(image, size));
         if let Some(new) = converted.map_err(|e| format!("na captura: {e}"))? {
             image = Some(new);
             captured += 1;

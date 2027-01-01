@@ -11,7 +11,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::core::{HSTRING, PWSTR, Result};
 
-use super::process_tree::Pid;
+use super::process_tree::{Pid, ProcessTree};
 use super::selection::{Decision, Rules, select};
 use super::{OwnedHandle, processes, sessions};
 
@@ -23,9 +23,11 @@ pub fn heard(rules: &Rules) -> Result<BTreeSet<String>> {
     let heard = decisions
         .iter()
         .filter(|(_, decision)| !matches!(decision, Decision::Skip(_)));
-    Ok(heard
-        .filter_map(|(&pid, _)| friendly_name(pid).or_else(|| Some(tree.get(pid)?.name.clone())))
-        .collect())
+    Ok(heard.filter_map(|(&pid, _)| name(&tree, pid)).collect())
+}
+
+pub(crate) fn name(tree: &ProcessTree, pid: Pid) -> Option<String> {
+    friendly_name(pid).or_else(|| Some(tree.get(pid)?.name.clone()))
 }
 
 fn friendly_name(pid: Pid) -> Option<String> {

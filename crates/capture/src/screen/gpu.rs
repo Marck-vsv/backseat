@@ -214,10 +214,20 @@ pub fn fit(source: Size, target: Size) -> RECT {
     }
 }
 
+fn whole(size: Size) -> RECT {
+    RECT {
+        left: 0,
+        top: 0,
+        right: size.width as i32,
+        bottom: size.height as i32,
+    }
+}
+
 /// How many images the encoder can hold before the first one is reused.
 const POOL: usize = 10;
 
-/// Resizes and converts from BGRA to NV12, the format the encoder takes.
+/// Resizes and converts from BGRA to NV12, the format the encoder takes. The image can change
+/// its size at any time: it keeps the proportion, and the rest is black.
 pub struct Converter {
     video: ID3D11VideoDevice,
     context: ID3D11VideoContext1,
@@ -225,6 +235,8 @@ pub struct Converter {
     processor: ID3D11VideoProcessor,
     outputs: Vec<(ID3D11Texture2D, ID3D11VideoProcessorOutputView)>,
     next: usize,
+    source: Option<Size>,
+    target: Size,
 }
 
 impl Converter {
@@ -248,19 +260,7 @@ impl Converter {
         unsafe {
             let enumerator = video.CreateVideoProcessorEnumerator(&content)?;
             let processor = video.CreateVideoProcessor(&enumerator, 0)?;
-            let whole = |size: Size| RECT {
-                left: 0,
-                top: 0,
-                right: size.width as i32,
-                bottom: size.height as i32,
-            };
-            context.VideoProcessorSetStreamSourceRect(&processor, 0, true, Some(&whole(source)));
-            context.VideoProcessorSetStreamDestRect(
-                &processor,
-                0,
-                true,
-                Some(&fit(source, target)),
-            );
+
             context.VideoProcessorSetOutputTargetRect(&processor, true, Some(&whole(target)));
             context.VideoProcessorSetStreamColorSpace1(
                 &processor,
@@ -294,11 +294,22 @@ impl Converter {
                 processor,
                 outputs,
                 next: 0,
+                source: None,
+                target,
             })
         }
     }
 
-    pub fn convert(&mut self, source: &ID3D11Texture2D) -> Result<ID3D11Texture2D> {
+    /// The image takes `size` from the top left corner of the texture.
+    pub fn convert(&mut self, source: &ID3D11Texture2D, size: Size) -> Result<ID3D11Texture2D> {
+        if self.source.replace(size) != Some(size) {
+            let (from, to) = (whole(size), fit(size, self.target));
+            let (context, processor) = (&self.context, &self.processor);
+            unsafe {
+                context.VideoProcessorSetStreamSourceRect(processor, 0, true, Some(&from));
+                context.VideoProcessorSetStreamDestRect(processor, 0, true, Some(&to));
+            }
+        }
         let (texture, output) = &self.outputs[self.next];
         self.next = (self.next + 1) % self.outputs.len();
         let description = D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC {

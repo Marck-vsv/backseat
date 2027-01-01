@@ -22,11 +22,9 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
 use crate::publish::{self, Access, Publisher};
-use crate::source::{Source, TestPattern};
 use crate::transmit::{Input, MIN_BITRATE};
 use backseat_capture::screen::encoder::{Encoder, Settings};
 use backseat_capture::screen::gpu::{Adapter, Converter, Gpu};
-use backseat_capture::screen::source::ScreenCapture;
 
 const KEY_RING_SIZE: u32 = 16;
 /// Time for the envelopes to arrive before the new key is used.
@@ -76,16 +74,7 @@ pub fn run(
     };
 
     let gpu = Gpu::new(adapter).map_err(failed)?;
-    let (mut source, size) = match input {
-        Input::Screen(monitor) => (
-            Source::Screen(ScreenCapture::start(&gpu, monitor).map_err(failed)?),
-            monitor.size,
-        ),
-        Input::Pattern => (
-            Source::Pattern(TestPattern::new(&gpu, settings.size).map_err(failed)?),
-            settings.size,
-        ),
-    };
+    let (mut source, size) = input.open(&gpu, settings.size).map_err(failed)?;
     let mut converter = Converter::new(&gpu, size, settings.size).map_err(failed)?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let start_us = now.map_err(|e| e.to_string())?.as_micros() as i64;
@@ -114,7 +103,7 @@ pub fn run(
             break;
         }
         if let Some(new) = source
-            .latest(|image| converter.convert(image))
+            .latest(|image, size| converter.convert(image, size))
             .map_err(failed)?
         {
             image = Some(new);

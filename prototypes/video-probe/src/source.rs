@@ -1,4 +1,4 @@
-//! De onde vem a imagem: um monitor ou o padrão de teste.
+//! Where the image comes from: a monitor, a window or the test pattern.
 
 use backseat_capture::screen::gpu::{Gpu, Size};
 use backseat_capture::screen::source::ScreenCapture;
@@ -16,11 +16,17 @@ impl Source {
     /// Entrega a imagem mais nova para `use_frame`. Devolve `None` se nada mudou.
     pub fn latest<T>(
         &mut self,
-        use_frame: impl FnOnce(&ID3D11Texture2D) -> Result<T>,
+        use_frame: impl FnOnce(&ID3D11Texture2D, Size) -> Result<T>,
     ) -> Result<Option<T>> {
         match self {
             Self::Screen(screen) => screen.latest(use_frame),
-            Self::Pattern(pattern) => pattern.draw().and_then(use_frame).map(Some),
+            Self::Pattern(pattern) => {
+                let size = pattern.size();
+                pattern
+                    .draw()
+                    .and_then(|image| use_frame(image, size))
+                    .map(Some)
+            }
         }
     }
 }
@@ -42,10 +48,12 @@ pub struct TestPattern {
     scenes: [Canvas; 2],
     frame: usize,
     random: Random,
+    plain: bool,
 }
 
 impl TestPattern {
-    pub fn new(gpu: &Gpu, size: Size) -> Result<Self> {
+    /// `plain` is a single color, which the corners of the pattern do not have.
+    pub fn new(gpu: &Gpu, size: Size, plain: bool) -> Result<Self> {
         let mut random = Random(1);
         Ok(Self {
             canvas: Canvas::new(gpu, size)?,
@@ -55,10 +63,23 @@ impl TestPattern {
             ],
             frame: 0,
             random,
+            plain,
         })
     }
 
-    fn draw(&mut self) -> Result<&ID3D11Texture2D> {
+    fn size(&self) -> Size {
+        Size {
+            width: self.canvas.width as u32,
+            height: self.canvas.height as u32,
+        }
+    }
+
+    pub fn draw(&mut self) -> Result<&ID3D11Texture2D> {
+        if self.plain {
+            let whole = area(0, 0, self.canvas.width, self.canvas.height);
+            self.canvas.fill([1.0, 0.0, 1.0, 1.0], &[whole]);
+            return Ok(&self.canvas.texture);
+        }
         let index = self.frame / SCENE_FRAMES % self.scenes.len();
         let scene = &self.scenes[index];
         self.frame += 1;

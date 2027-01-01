@@ -1,10 +1,11 @@
-//! From the monitor to H.264, without leaving the GPU.
+//! From a monitor or a window to H.264, without leaving the GPU.
 
 pub mod encoder;
 pub mod gpu;
 pub mod h264;
 pub mod snapshot;
 pub mod source;
+pub mod window;
 
 use windows::Win32::Media::MediaFoundation::{MF_VERSION, MFSTARTUP_FULL, MFStartup};
 use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};

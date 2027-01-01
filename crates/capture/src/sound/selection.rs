@@ -91,6 +91,12 @@ fn exclusion(tree: &ProcessTree, rules: &Rules, process: &Process) -> Option<Rea
     (excluded(&name) || by_ancestor).then_some(Reason::ExcludedByUser)
 }
 
+/// For the picture, where each window belongs to a single process. An unknown one stays out.
+pub fn stays_out(tree: &ProcessTree, rules: &Rules, pid: Pid) -> bool {
+    tree.get(pid)
+        .is_none_or(|process| exclusion(tree, rules, process).is_some())
+}
+
 fn is_requested(tree: &ProcessTree, rules: &Rules, process: &Process) -> bool {
     let ancestors = tree.ancestors(process.pid);
     let in_scope =
@@ -210,6 +216,18 @@ mod tests {
         ]);
         let result = run(&tree, &[1, 2, 3, 4], &rules());
         assert!(result.values().all(|d| *d == Skip(Reason::Discord)));
+    }
+
+    #[test]
+    fn windows_follow_the_same_exclusions() {
+        let tree = tree(&[
+            (1, 0, "Discord.exe"),
+            (2, 1, "jogo.exe"),
+            (OWN, 0, "backseat.exe"),
+            (3, OWN, "msedgewebview2.exe"),
+        ]);
+        let out = [1, 2, OWN, 3, 77].map(|pid| stays_out(&tree, &rules(), pid));
+        assert_eq!(out, [true, false, true, true, true]);
     }
 
     #[test]

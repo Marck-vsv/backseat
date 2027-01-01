@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use backseat_capture::screen::encoder::{Encoded, Encoder, Settings};
 use backseat_capture::screen::gpu::{self, Adapter, Converter, Gpu, Monitor};
-use backseat_capture::screen::source::ScreenCapture;
+use backseat_capture::screen::source::{ScreenCapture, Target};
 use backseat_capture::screen::{self, adapter_for, encoding_adapters};
 use backseat_capture::sound::mixer::SAMPLE_RATE;
 use backseat_capture::sound::recorder::{self, Event};
@@ -204,7 +204,7 @@ fn open<'a>(
     let monitor = monitor(&source.screen)?;
     let adapter: Adapter = adapter_for(&monitor, encoding_adapters()?).ok_or(Failure::NoEncoder)?;
     let gpu = Gpu::new(&adapter)?;
-    let screen = ScreenCapture::start(&gpu, &monitor)?;
+    let screen = ScreenCapture::start(&gpu, Target::Monitor(&monitor))?;
     let converter = Converter::new(&gpu, screen.size(), settings.size)?;
     let encoder = Encoder::start(&gpu, &adapter, settings, {
         let video = video.clone();
@@ -231,7 +231,6 @@ impl Pipeline<'_> {
         let frame = Duration::from_secs(1) / self.settings.frame_rate;
         let mut next = Instant::now();
         let mut image = None;
-        let mut size = self.screen.size();
         let mut silence = Silence::new(next);
         while !stop.load(Relaxed) {
             next += frame;
@@ -248,14 +247,13 @@ impl Pipeline<'_> {
             self.gpu.check()?;
             if silence.is_suspicious(Instant::now()) {
                 let monitor = monitor(&self.source.screen).map_err(|_| Failure::Internal)?;
-                self.screen = ScreenCapture::start(&self.gpu, &monitor)?;
-            }
-            if self.screen.size() != size {
-                size = self.screen.size();
-                self.converter = Converter::new(&self.gpu, size, self.settings.size)?;
+                self.screen = ScreenCapture::start(&self.gpu, Target::Monitor(&monitor))?;
             }
             let converter = &mut self.converter;
-            if let Some(new) = self.screen.latest(|image| converter.convert(image))? {
+            let new = self
+                .screen
+                .latest(|image, size| converter.convert(image, size))?;
+            if let Some(new) = new {
                 image = Some(new);
                 silence.end(Instant::now());
             }

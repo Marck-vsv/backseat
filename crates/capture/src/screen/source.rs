@@ -1,4 +1,4 @@
-//! Images of a monitor through Windows Graphics Capture.
+//! Images of a monitor or of a window through Windows Graphics Capture.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -10,7 +10,7 @@ use windows::Graphics::Capture::{
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Graphics::DirectX::DirectXPixelFormat;
 use windows::Graphics::SizeInt32;
-use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
+use windows::Win32::Graphics::Direct3D11::{D3D11_TEXTURE2D_DESC, ID3D11Texture2D};
 use windows::Win32::Graphics::Dxgi::IDXGIDevice;
 use windows::Win32::System::WinRT::Direct3D11::{
     CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess,
@@ -19,12 +19,28 @@ use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemIntero
 use windows::core::{Interface, Result, factory};
 
 use super::gpu::{Gpu, Monitor, Size};
+use super::window::WindowId;
+
+#[derive(Clone, Copy)]
+pub enum Target<'a> {
+    Monitor(&'a Monitor),
+    Window(WindowId),
+}
 
 impl From<SizeInt32> for Size {
     fn from(size: SizeInt32) -> Self {
         Self {
-            width: size.Width as u32,
-            height: size.Height as u32,
+            width: size.Width.max(1) as u32,
+            height: size.Height.max(1) as u32,
+        }
+    }
+}
+
+impl From<Size> for SizeInt32 {
+    fn from(size: Size) -> Self {
+        Self {
+            Width: size.width as i32,
+            Height: size.height as i32,
         }
     }
 }
@@ -33,22 +49,46 @@ pub struct ScreenCapture {
     device: IDirect3DDevice,
     pool: Direct3D11CaptureFramePool,
     session: GraphicsCaptureSession,
+    /// Of the textures. The image can take only part of them, from the top left corner.
+    room: Size,
     size: Size,
+    window: Option<WindowId>,
     closed: Arc<AtomicBool>,
 }
 
 const FORMAT: DirectXPixelFormat = DirectXPixelFormat::B8G8R8A8UIntNormalized;
 const BUFFERS: i32 = 3;
+/// The textures of a window grow in these steps, and never shrink. Dragging its border gives
+/// another size at every image, and new textures each time would cost too much.
+const STEP: u32 = 256;
+
+fn room_for(size: Size) -> Size {
+    Size {
+        width: size.width.next_multiple_of(STEP),
+        height: size.height.next_multiple_of(STEP),
+    }
+}
 
 impl ScreenCapture {
-    pub fn start(gpu: &Gpu, monitor: &Monitor) -> Result<Self> {
+    pub fn start(gpu: &Gpu, target: Target) -> Result<Self> {
         let interop = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
-        let item: GraphicsCaptureItem = unsafe { interop.CreateForMonitor(monitor.handle)? };
+        let (item, window): (GraphicsCaptureItem, _) = match target {
+            Target::Monitor(monitor) => {
+                (unsafe { interop.CreateForMonitor(monitor.handle)? }, None)
+            }
+            Target::Window(id) => (unsafe { interop.CreateForWindow(id.hwnd())? }, Some(id)),
+        };
         let dxgi: IDXGIDevice = gpu.device.cast()?;
         let device: IDirect3DDevice =
             unsafe { CreateDirect3D11DeviceFromDXGIDevice(&dxgi)? }.cast()?;
-        let size = item.Size()?;
-        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&device, FORMAT, BUFFERS, size)?;
+        let size = Size::from(item.Size()?);
+        let room = if window.is_some() {
+            room_for(size)
+        } else {
+            size
+        };
+        let pool =
+            Direct3D11CaptureFramePool::CreateFreeThreaded(&device, FORMAT, BUFFERS, room.into())?;
         let closed = Arc::new(AtomicBool::new(false));
         item.Closed(&TypedEventHandler::new({
             let closed = closed.clone();
@@ -72,25 +112,33 @@ impl ScreenCapture {
             device,
             pool,
             session,
-            size: size.into(),
+            room,
+            size,
+            window,
             closed,
         })
     }
 
-    /// Of the next images. It changes along with the resolution of the monitor.
+    /// Of the newest image. It changes along with the window or the resolution of the monitor.
     pub fn size(&self) -> Size {
         self.size
     }
 
-    /// The monitor was disconnected, and nothing else will come.
+    /// The monitor was disconnected or the window closed, and nothing else will come.
     pub fn is_closed(&self) -> bool {
-        self.closed.load(Relaxed)
+        self.closed.load(Relaxed) || self.window.is_some_and(|window| !window.exists())
     }
 
-    /// Gives the newest image to `use_frame`. Returns `None` if nothing changed.
+    /// Nothing comes for now, because the window is minimized.
+    pub fn is_hidden(&self) -> bool {
+        self.window.is_some_and(WindowId::is_hidden)
+    }
+
+    /// Gives the newest image to `use_frame`, with the size that it has inside the texture.
+    /// Returns `None` if nothing changed.
     pub fn latest<T>(
         &mut self,
-        use_frame: impl FnOnce(&ID3D11Texture2D) -> Result<T>,
+        use_frame: impl FnOnce(&ID3D11Texture2D, Size) -> Result<T>,
     ) -> Result<Option<T>> {
         let mut newest = None;
         loop {
@@ -108,17 +156,26 @@ impl ScreenCapture {
         let Some(frame) = newest else {
             return Ok(None);
         };
-        let size = frame.ContentSize()?;
-        if Size::from(size) != self.size {
-            self.size = size.into();
-            frame.Close()?;
-            self.pool.Recreate(&self.device, FORMAT, BUFFERS, size)?;
-            return Ok(None);
-        }
+        self.size = frame.ContentSize()?.into();
         let access: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;
         let texture: ID3D11Texture2D = unsafe { access.GetInterface()? };
-        let result = use_frame(&texture);
+        let mut description = D3D11_TEXTURE2D_DESC::default();
+        unsafe { texture.GetDesc(&mut description) };
+        // What does not fit is cut, only for an image or two. The texture can still be one from
+        // before the last growth, so its own size is what counts.
+        let inside = Size {
+            width: self.size.width.min(description.Width),
+            height: self.size.height.min(description.Height),
+        };
+        let result = use_frame(&texture, inside);
         frame.Close()?;
+        if self.size.width > self.room.width || self.size.height > self.room.height {
+            let needed = room_for(self.size);
+            self.room.width = self.room.width.max(needed.width);
+            self.room.height = self.room.height.max(needed.height);
+            self.pool
+                .Recreate(&self.device, FORMAT, BUFFERS, self.room.into())?;
+        }
         result.map(Some)
     }
 }
