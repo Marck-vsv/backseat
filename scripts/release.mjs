@@ -1,7 +1,6 @@
 // Builds, signs and publishes a version of the Windows app. Nothing leaves this PC before the
 // person says so. Usage: npm run release [VERSION]. Without one, it is the next patch.
-// `npm run release:fast [VERSION] ["WHAT CHANGED"]` asks nothing, updates the server too, and
-// leaves the version on hold.
+// `npm run release:fast [VERSION] ["WHAT CHANGED"]` asks nothing, and updates the server too.
 import { spawn } from "node:child_process";
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -224,7 +223,7 @@ async function main() {
     await run("git", ["push", "-q", "origin", "main"]);
     const commit = await run("git", ["rev-parse", "HEAD"]);
     const release = ["release", "create", `v${version}`, path, "--repo", REPOSITORY, "--target", commit];
-    console.log(await run("gh", [...release, "--title", `Backseat ${version}`, "--notes", notes, ...(fast ? ["--latest=false"] : [])]));
+    console.log(await run("gh", [...release, "--title", `Backseat ${version}`, "--notes", notes]));
     const published = await run("gh", ["api", `repos/${REPOSITORY}/releases/tags/v${version}`, "--jq", ".assets[].digest"]);
     if (published !== `sha256:${createHash("sha256").update(installer).digest("hex")}`) {
       throw new Stop("o arquivo no GitHub não é igual ao daqui. Nenhum app foi avisado");
@@ -237,13 +236,13 @@ async function main() {
       });
     }
 
-    step(fast ? "Registrando a versão, segurada" : "Avisando os apps");
+    step("Avisando os apps");
     const url = `https://github.com/${REPOSITORY}/releases/download/v${version}/${name}`;
-    const offer = await run("docker", [...RELEASES, "add", ...(fast ? ["--hold"] : []), version, url, signature], { env: SERVER_DOCKER }).catch((error) => {
+    const offer = await run("docker", [...RELEASES, "add", version, url, signature], { env: SERVER_DOCKER }).catch((error) => {
       throw new Stop(`${error.message}\nA Release existe, mas nenhum app foi avisado. O comando está no README, em Versões do app`);
     });
     console.log(offer);
-    console.log(fast ? `\nPronto. A ${version} fica segurada até você liberar.` : `\nPronto. Quem abrir o app recebe a ${version}.`);
+    console.log(`\nPronto. Quem abrir o app recebe a ${version}.`);
   } finally {
     if (!committed) await run("git", ["restore", "--", ...VERSION_FILES]);
   }

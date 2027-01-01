@@ -289,18 +289,13 @@ Os botões de baixar da landing usam `/api/download`, que leva direto ao instala
 npm run release:fast
 ```
 
-Testa, gera o instalador, assina, cria a Release, atualiza o servidor e registra a versão **interrompida**: nenhum app a recebe até você liberar. Não pergunta nada, a não ser a senha da chave na primeira vez, que fica em `~/.tauri/backseat.key.password` e só a sua conta do Windows abre. Para esquecê-la, apague esse arquivo.
+Testa, gera o instalador, assina, cria a Release, atualiza o servidor e avisa os apps, que já recebem a versão. Não pergunta nada, a não ser a senha da chave na primeira vez, que fica em `~/.tauri/backseat.key.password` e só a sua conta do Windows abre. Para esquecê-la, apague esse arquivo.
 
 O número e o texto da Release são opcionais: `npm run release:fast 0.2.0 "O que mudou"`. Sem o texto, valem os commits desde a última versão. Ele não espera os testes do GitHub, e para se o Defender acusar o instalador. Atualizar o servidor derruba as conexões por alguns segundos, então evite publicar com gente nas salas.
 
-Depois de conferir o instalador, libere:
+Se ela sair com defeito, [interrompa](#interromper-uma-versão-ruim).
 
-```sh
-docker --context backseat compose -f infra/compose.yml exec api backseat-api release resume 0.1.8
-gh release edit v0.1.8 --latest
-```
-
-Para conferir antes e oferecer na hora, sem atualizar o servidor, use `npm run release`, descrito abaixo.
+Para conferir antes de publicar, use `npm run release`, descrito abaixo. Ele não atualiza o servidor: se o site ou a API mudaram, [atualize](#publicar) antes.
 
 Os dois precisam da `main` sem mudanças pendentes, do `gh` conectado, do atalho `backseat` do Docker, do `.env` do [servidor](#publicar) e da chave em `~/.tauri/backseat.key`. O número sobe sozinho, de 0.1.2 para 0.1.3. Para escolher outro, use `npm run release 0.2.0`. O `npm run release`:
 
