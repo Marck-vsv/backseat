@@ -288,7 +288,7 @@ Os botões de baixar da landing usam `/api/download`, que leva direto ao instala
 Uma tag na `main` faz tudo, menos oferecer a versão:
 
 ```sh
-npm version 0.1.6 -w @backseat/desktop --no-git-tag-version
+npm version 0.1.6 -w "@backseat/desktop" --no-git-tag-version --ignore-scripts
 git commit -am "chore(desktop): versão 0.1.6"
 git push origin main
 git tag -a v0.1.6 -m "O que mudou"
