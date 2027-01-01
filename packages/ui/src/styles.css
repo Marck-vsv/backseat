@@ -397,19 +397,11 @@ button {
   &[data-layout="many"] {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
   }
-
-  /* As large as fits without scrolling. */
-  &[data-layout="enlarged"] {
-    max-width: calc(100cqh * 16 / 9);
-  }
-}
-
-.stage:has(> [data-layout="enlarged"]) {
-  container-type: size;
 }
 
 .tile {
   position: relative;
+  container-type: inline-size;
   min-width: 0;
   border-radius: 16px;
   overflow: hidden;
@@ -424,12 +416,77 @@ button {
   }
 }
 
-.tile:fullscreen {
-  border-radius: 0;
+/* One stream takes the window, or the whole screen, and the rest goes to a menu over it. */
+.room[data-focused="true"] {
+  .room-layout {
+    padding: 0;
+  }
 
-  > video {
-    height: 100%;
-    aspect-ratio: auto;
+  main {
+    position: relative;
+    gap: 0;
+  }
+
+  .own {
+    margin: 8px;
+  }
+
+  .stage {
+    position: relative;
+    gap: 0;
+  }
+
+  .tiles {
+    flex: 1;
+  }
+
+  .tile {
+    border-radius: 0;
+    box-shadow: none;
+
+    > :is(video, canvas) {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      aspect-ratio: auto;
+      object-fit: contain;
+    }
+  }
+
+  /* Only the button that turns the sound on, above the bar. */
+  .controls {
+    position: absolute;
+    left: 50%;
+    bottom: 76px;
+    transform: translateX(-50%);
+  }
+}
+
+.room:fullscreen .own {
+  display: none;
+}
+
+.stream-menu {
+  position: absolute;
+  right: 10px;
+  bottom: 72px;
+  width: 232px;
+  max-height: calc(100% - 82px);
+  box-sizing: border-box;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  background: var(--panel);
+  backdrop-filter: var(--frost);
+
+  .queued {
+    flex: none;
+    max-width: none;
   }
 }
 
@@ -502,6 +559,17 @@ button {
   .tile-bar:has(:focus-visible) {
     opacity: 1;
   }
+
+  /* There the mouse is always over the picture. */
+  .room[data-idle="true"] {
+    .tile {
+      cursor: none;
+    }
+
+    .tile > .tile-bar:not(:hover) {
+      opacity: 0;
+    }
+  }
 }
 
 .tile-text {
@@ -536,6 +604,12 @@ button {
   font-size: 13px;
   font-family: var(--mono);
   font-weight: 600;
+}
+
+@container (max-width: 480px) {
+  .tile-level {
+    display: none;
+  }
 }
 
 .tile-silent {
@@ -588,7 +662,7 @@ button {
   }
 }
 
-.queued[data-paused] > canvas {
+.queued > :is(video, canvas) {
   display: block;
   width: 100%;
   height: 100%;

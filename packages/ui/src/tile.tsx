@@ -1,9 +1,9 @@
 import { loadVolume, type RemoteVideoTrack, saveVolume, type Stream, type Volume } from "@backseat/room";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { enterFullScreen, isTouch, useFullScreen } from "./full-screen.ts";
+import { isTouch } from "./full-screen.ts";
 import { useI18n } from "./i18n.tsx";
-import { KeyIcon, SizeIcon, SoundIcon, StopIcon } from "./icons.tsx";
+import { FullScreenIcon, KeyIcon, SizeIcon, SoundIcon, StopIcon } from "./icons.tsx";
 
 interface TileProps {
   stream: Stream;
@@ -12,7 +12,9 @@ interface TileProps {
   hasKey: boolean;
   reconnecting: boolean;
   enlarged: boolean;
-  onResize(): void;
+  /** More buttons for the bar. */
+  actions: ReactNode;
+  onResize(video: HTMLVideoElement | null): void;
   onStop(): void;
 }
 
@@ -41,12 +43,10 @@ function useWhenReady(newest: RemoteVideoTrack | undefined): RemoteVideoTrack | 
 }
 
 export function Tile(props: TileProps) {
-  const { stream, name, source, hasKey, reconnecting, enlarged, onResize, onStop } = props;
+  const { stream, name, source, hasKey, reconnecting, enlarged, actions, onResize, onStop } = props;
   const { audio, hasSound, height, frameRate } = stream;
   const video = useWhenReady(stream.video);
   const { t } = useI18n();
-  const frame = useRef<HTMLElement>(null);
-  const full = useFullScreen(frame);
   const videoElement = useRef<HTMLVideoElement>(null);
   const audioElement = useRef<HTMLAudioElement>(null);
   const [volume, setVolume] = useState(() => loadVolume(name));
@@ -80,20 +80,13 @@ export function Tile(props: TileProps) {
     setVolume(next);
     saveVolume(name, next);
   };
-  const resize = async () => {
-    if (full) return document.exitFullscreen();
-    const [section, element] = [frame.current, videoElement.current];
-    // A phone has no room to spare, so there it takes the whole screen.
-    const done = !enlarged && isTouch() && section && element && (await enterFullScreen(section, element));
-    if (!done) onResize();
-  };
   const muted = volume.muted || volume.level === 0;
   const muteLabel = t(muted ? "stream_unmute" : "stream_mute", { name });
-  const sizeLabel = t(enlarged || full ? "stream_reduce" : "stream_enlarge", { name });
+  const sizeLabel = t(enlarged ? "stream_reduce" : "stream_enlarge", { name });
   const stopLabel = t("stream_stop", { name });
   const details = height && frameRate ? `${source}, ${t("quality", { height, frameRate })}` : source;
   return (
-    <section ref={frame} className="tile" aria-label={t("stream_of", { name })}>
+    <section className="tile" aria-label={t("stream_of", { name })}>
       <video ref={videoElement} autoPlay playsInline muted />
       <audio ref={audioElement} autoPlay />
       {!hasKey && (
@@ -138,9 +131,16 @@ export function Tile(props: TileProps) {
           </>
         )}
         {!hasSound && <span className="tile-silent">{t("stream_silent")}</span>}
-        <button className="icon-button" type="button" aria-label={sizeLabel} title={sizeLabel} onClick={() => void resize()}>
-          <SizeIcon enlarged={enlarged || full} />
+        <button
+          className="icon-button"
+          type="button"
+          aria-label={sizeLabel}
+          title={sizeLabel}
+          onClick={() => onResize(videoElement.current)}
+        >
+          {isTouch() ? <FullScreenIcon full={enlarged} /> : <SizeIcon enlarged={enlarged} />}
         </button>
+        {actions}
         <button className="icon-button" type="button" aria-label={stopLabel} title={stopLabel} onClick={onStop}>
           <StopIcon />
         </button>

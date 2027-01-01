@@ -19,13 +19,14 @@ const PATTERN = [[204, 0, 0], [0, 204, 0], [0, 0, 204], [128, 128, 128]];
 let stop: () => void;
 let browser: Browser;
 let transmitter: ChildProcess;
+let other: ChildProcess | undefined;
 let link: string;
 let output = "";
 
 before(async () => {
   mkdirSync(shots, { recursive: true });
   stop = await startServices("preview");
-  const args = ["sala", "--padrao", "--nome", "Ana", "--segundos", "80"];
+  const args = ["sala", "--padrao", "--nome", "Ana", "--segundos", "110"];
   args.push("--api", API_URL, "--web", WEB_URL);
   if (process.env.E2E_GPU) args.push("--placa", process.env.E2E_GPU);
   transmitter = spawn(probe, args);
@@ -45,6 +46,7 @@ before(async () => {
 after(async () => {
   await browser?.close();
   transmitter?.kill();
+  other?.kill();
   stop?.();
 });
 
@@ -191,7 +193,7 @@ test("stopping ends the reception, and watching again brings it back", async () 
 
 test("takes the whole screen on a phone, and only there", async () => {
   const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
-  const isFull = (page: Page) => page.evaluate(() => document.fullscreenElement?.className === "tile");
+  const isFull = (page: Page) => page.evaluate(() => document.fullscreenElement?.className === "room");
   const onPhone = await enter("Bia", phone);
   await seesThePattern(onPhone);
   // There is no mouse to call the controls back.
@@ -212,19 +214,6 @@ test("takes the whole screen on a phone, and only there", async () => {
   await onDesktop.getByRole("button", reduce).waitFor();
   assert.ok(!(await isFull(onDesktop)));
   assert.equal(await onDesktop.locator("aside").count(), 0);
-  for (const [width, height] of [[1920, 940], [1280, 620], [700, 900]] as const) {
-    await onDesktop.setViewportSize({ width, height });
-    const { scrolls, ratio, across } = await onDesktop.evaluate(() => {
-      const { scrollHeight, clientHeight } = document.documentElement;
-      const tile = document.querySelector(".tile")!.getBoundingClientRect();
-      return { scrolls: scrollHeight > clientHeight, ratio: tile.width / tile.height, across: tile.width };
-    });
-    assert.ok(!scrolls, `scrolls at ${width}x${height}`);
-    assert.ok(Math.abs(ratio - 16 / 9) < 0.01 && across > 600, `${across} px at ${ratio}`);
-    await onDesktop.screenshot({ path: `${shots}enlarged-${width}.png` });
-  }
-  await onDesktop.keyboard.press("Escape");
-  await onDesktop.getByRole("button", { name: "Aumentar a tela de Ana" }).waitFor();
   await onDesktop.context().close();
 });
 
@@ -268,4 +257,69 @@ test("tells that the room has closed, in both languages", async () => {
     await page.getByRole("heading", { name: title }).waitFor();
     await page.context().close();
   }
+});
+
+test("fills the window or the screen, with the other streams in a menu", async () => {
+  const args = ["sala", "--padrao", "--nome", "Caio", "--segundos", "60", "--api", API_URL];
+  other = spawn(probe, [...args, "--codigo", new URL(link).pathname.replace("/join/", "")], { stdio: "ignore" });
+  const page = await enter("Bia");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const tile = (name: string) => page.getByRole("region", { name: `Tela de ${name}` });
+  const isFull = () => page.evaluate(() => document.fullscreenElement?.className === "room");
+  const fills = async (name: string) => {
+    const box = await tile(name).boundingBox();
+    const size = await page.evaluate(() => [innerWidth, innerHeight, document.documentElement.scrollHeight]);
+    assert.deepEqual([box?.width, box?.height, box?.height], size);
+  };
+  await button("Assistir Caio").waitFor();
+  await button("Aumentar a tela de Ana").click();
+  for (const [width, height] of [[1920, 940], [700, 900], [1280, 720]] as const) {
+    await page.setViewportSize({ width, height });
+    await fills("Ana");
+  }
+
+  await button("Outras transmissões").click();
+  await page.screenshot({ path: `${shots}enlarged-menu.png` });
+  await button("Assistir Caio").click();
+  await fills("Caio");
+  await button("Outras transmissões").click();
+  // It was being watched, so it shows there too.
+  await page.waitForFunction(() => (document.querySelector<HTMLVideoElement>(".stream-menu video")?.videoWidth ?? 0) > 0);
+  await page.waitForFunction(() => (document.querySelector<HTMLVideoElement>(".tile video")?.videoWidth ?? 0) > 0);
+  await page.screenshot({ path: `${shots}enlarged-menu-live.png` });
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".stream-menu").count(), 0);
+  await fills("Caio");
+
+  const opacity = () => page.locator(".tile-bar").evaluate((bar) => getComputedStyle(bar).opacity);
+  await page.mouse.move(400, 200);
+  await page.waitForTimeout(400);
+  assert.equal(await opacity(), "1");
+  await page.waitForTimeout(3000);
+  assert.equal(await opacity(), "0");
+  await page.screenshot({ path: `${shots}enlarged-idle.png` });
+  await page.mouse.move(420, 220);
+
+  await button("Tela cheia").click();
+  await button("Sair da tela cheia").waitFor();
+  assert.ok(await isFull());
+  await button("Outras transmissões").click();
+  await button("Assistir Ana").click();
+  await tile("Ana").waitFor();
+  assert.ok(await isFull());
+  await button("Sair da tela cheia").click();
+  await button("Tela cheia").waitFor();
+  await fills("Ana");
+
+  await page.keyboard.press("Escape");
+  await page.locator("aside").waitFor();
+  assert.equal(await page.locator(".tile").count(), 2);
+  await page.mouse.move(400, 200);
+  await page.screenshot({ path: `${shots}two-streams.png` });
+  await tile("Caio").getByRole("button", { name: "Tela cheia" }).click();
+  await button("Sair da tela cheia").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("aside").waitFor();
+  assert.ok(!(await isFull()));
+  await page.context().close();
 });

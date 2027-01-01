@@ -32,11 +32,33 @@ export const SoundIcon = ({ off }: { off: boolean }) => (
   </Icon>
 );
 
+/** Takes the window, or gives it back. */
 export const SizeIcon = ({ enlarged }: { enlarged: boolean }) => (
-  <Icon size={19}>
+  <Icon size={21}>
+    <rect x="2.5" y="5" width="19" height="14" rx="2" />
     <path
       d={
         enlarged
+          ? "M6 12 H10 M8 10 L10 12 L8 14 M18 12 H14 M16 10 L14 12 L16 14"
+          : "M10 12 H6 M8 10 L6 12 L8 14 M14 12 H18 M16 10 L18 12 L16 14"
+      }
+    />
+  </Icon>
+);
+
+export const StreamsIcon = () => (
+  <Icon size={21}>
+    <rect x="3" y="8" width="14" height="11" rx="2" />
+    <path d="M7 4.5 H19 A2 2 0 0 1 21 6.5 V15" />
+  </Icon>
+);
+
+/** Takes the whole screen, or gives it back. */
+export const FullScreenIcon = ({ full }: { full: boolean }) => (
+  <Icon size={19}>
+    <path
+      d={
+        full
           ? "M9 4 V9 H4 M15 4 V9 H20 M9 20 V15 H4 M15 20 V15 H20"
           : "M4 9 V4 H9 M20 9 V4 H15 M4 15 V20 H9 M20 15 V20 H15"
       }

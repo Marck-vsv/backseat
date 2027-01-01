@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::f32::consts::TAU;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use backseat_api_types::{ClientMessage, CreateRoom, Joined, Media, Person, ServerMessage};
+use backseat_api_types::{Client, ClientMessage, CreateRoom, JoinRoom, Joined, Media, Person, ServerMessage};
 use backseat_e2ee::{Device, PublicKey, Sender};
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD as BASE64;
@@ -34,10 +34,16 @@ const CHANNELS: u32 = 2;
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
+pub struct Entry<'a> {
+    pub api: &'a str,
+    pub web: &'a str,
+    pub name: &'a str,
+    /// Of a room that already exists. Without it, a new one is created.
+    pub code: Option<String>,
+}
+
 pub fn run(
-    api: &str,
-    web: &str,
-    name: &str,
+    entry: Entry,
     adapter: &Adapter,
     input: Input,
     settings: Settings,
@@ -45,7 +51,7 @@ pub fn run(
 ) -> Result<(), String> {
     let failed = |e: windows::core::Error| e.to_string();
     let runtime = Runtime::new().map_err(|e| e.to_string())?;
-    let (joined, mut socket) = runtime.block_on(enter(api, name))?;
+    let (joined, mut socket) = runtime.block_on(enter(&entry))?;
     let (people, media) = runtime.block_on(welcome(&mut socket))?;
     let me = joined.person_id.to_string();
     let sender = Sender::new(joined.room_id.to_string(), &me);
@@ -64,7 +70,7 @@ pub fn run(
         Ok::<_, String>(publisher)
     })?;
     println!("VOCÊ ESTÁ TRANSMITINDO. Sala {}", joined.code);
-    println!("Assista em {web}/join/{}", joined.code);
+    println!("Assista em {}/join/{}", entry.web, joined.code);
     let presence = Presence {
         socket,
         sender,
@@ -133,15 +139,24 @@ pub fn run(
     result
 }
 
-async fn enter(api: &str, name: &str) -> Result<(Joined, Socket), String> {
+async fn enter(entry: &Entry<'_>) -> Result<(Joined, Socket), String> {
+    let api = entry.api;
+    let name = entry.name.to_string();
     // Nobody sends envelopes to who only transmits, but the API asks everyone for a key.
-    let body = CreateRoom {
-        name: name.into(),
-        public_key: BASE64.encode(Device::generate().public_key().as_bytes()),
+    let public_key = BASE64.encode(Device::generate().public_key().as_bytes());
+    let http = reqwest::Client::new();
+    let request = match entry.code.clone() {
+        Some(code) => http.post(format!("{api}/rooms/join")).json(&JoinRoom {
+            code,
+            name,
+            public_key,
+            client: Client::App,
+        }),
+        None => http
+            .post(format!("{api}/rooms"))
+            .json(&CreateRoom { name, public_key }),
     };
-    let response = reqwest::Client::new()
-        .post(format!("{api}/rooms"))
-        .json(&body)
+    let response = request
         .send()
         .await
         .map_err(|e| format!("ao falar com a API: {e}"))?;

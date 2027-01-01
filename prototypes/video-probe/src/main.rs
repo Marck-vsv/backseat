@@ -101,6 +101,9 @@ enum Command_ {
         web: String,
         #[arg(long, default_value = "Teste")]
         nome: String,
+        /// Entra na sala com este código, em vez de criar uma
+        #[arg(long)]
+        codigo: Option<String>,
         #[arg(long, default_value_t = 3600)]
         segundos: u64,
         #[arg(long, default_value_t = 1)]
@@ -190,6 +193,7 @@ fn main() -> ExitCode {
             api,
             web,
             nome,
+            codigo,
             segundos,
             monitor,
             placa,
@@ -202,9 +206,12 @@ fn main() -> ExitCode {
                 Input::Screen(&monitor)
             };
             room::run(
-                &api,
-                &web,
-                &nome,
+                room::Entry {
+                    api: &api,
+                    web: &web,
+                    name: &nome,
+                    code: codigo,
+                },
                 &adapter,
                 input,
                 Quality::FullHd60.settings(),
