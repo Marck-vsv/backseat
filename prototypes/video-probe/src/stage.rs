@@ -45,7 +45,7 @@ pub struct Look {
     tipo: Kind,
     /// Uma cor só, para cobrir a outra janela
     #[arg(long)]
-    lisa: bool,
+    pub lisa: bool,
 }
 
 pub const GAME: Look = Look {

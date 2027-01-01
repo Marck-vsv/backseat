@@ -1,6 +1,7 @@
 //! Protótipo 0.0, Parte B: 1080p a 60 fps codificado na GPU e publicado no LiveKit.
 
 mod browser;
+mod indicator_test;
 mod job;
 mod publish;
 mod room;
@@ -64,6 +65,8 @@ enum Command_ {
         #[arg(long)]
         tela_cheia: bool,
     },
+    /// Confere a bolinha de transmissão. Cobre a tela principal por uns 20 segundos
+    Bolinha,
     /// A janela de teste, aberta pelos outros comandos
     #[command(hide = true)]
     Palco(stage::Look),
@@ -160,6 +163,7 @@ fn main() -> ExitCode {
                 windows_test::run(placa, settings)
             }
         }
+        Command_::Bolinha => indicator_test::run(),
         Command_::Palco(look) => stage::run(look).map_err(|e| e.to_string()),
         Command_::Transmitir {
             segundos,

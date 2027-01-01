@@ -262,10 +262,10 @@ impl Bench {
 
 const SETTLE: Duration = Duration::from_millis(400);
 
-pub struct Verdict(bool);
+pub struct Verdict(pub bool);
 
 impl Verdict {
-    fn check(&mut self, ok: bool, text: &str) {
+    pub fn check(&mut self, ok: bool, text: &str) {
         println!("    {} {text}", if ok { "OK   " } else { "FALHA" });
         self.0 &= ok;
     }
