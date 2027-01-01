@@ -399,7 +399,7 @@ Ao trocar para "Sem som", o som antigo para na hora, sem esperar esse 1 s.
 
 #### A bolinha de transmissão
 
-Enquanto transmite, uma bolinha vermelha aparece e some no canto superior direito do monitor transmitido, com até 50% de opacidade. Ela some quando o Backseat está na frente ou a transmissão está pausada, e fica parada se as animações do Windows estão desligadas.
+Enquanto transmite, uma bolinha vermelha aparece e some no canto inferior direito do monitor transmitido, com até 50% de opacidade. Ela fica acima da barra de tarefas, ou no canto mesmo quando um jogo cobre o monitor. Ela some quando o Backseat está na frente ou a transmissão está pausada, e fica parada se as animações do Windows estão desligadas.
 
 Os amigos não a veem, porque o Windows a deixa fora de qualquer captura, e os cliques passam por ela. Um jogo em tela cheia exclusiva de verdade a esconde. `cargo run --release -- bolinha` confere isso cobrindo a tela por uns 20 segundos. Não foi medido se ela aumenta o atraso dos comandos em jogos.
 

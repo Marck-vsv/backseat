@@ -18,21 +18,21 @@ type Result<T> = std::result::Result<T, String>;
 
 /// A bit more than one whole fade.
 const WATCH: Duration = Duration::from_millis(3500);
-/// Side of the corner that is compared, which holds the dot up to a scale of 300%.
-const CORNER: u32 = 100;
+/// Side of the corner that is compared, which holds the dot and the taskbar up to a scale of 300%.
+const CORNER: u32 = 250;
 
 fn failed(error: windows::core::Error) -> String {
     error.to_string()
 }
 
 fn corner(monitor: &Monitor) -> Result<Vec<u8>> {
-    let Size { width, .. } = monitor.size;
+    let Size { width, height } = monitor.size;
     let pixels = snapshot::take(monitor, monitor.size).map_err(failed)?;
     let row = |y: u32| {
         let start = ((y * width + width - CORNER) * 4) as usize;
         &pixels[start..start + CORNER as usize * 4]
     };
-    Ok((0..CORNER).flat_map(row).copied().collect())
+    Ok((height - CORNER..height).flat_map(row).copied().collect())
 }
 
 /// The biggest difference of each look at the corner from the one without the dot.

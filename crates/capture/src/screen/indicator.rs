@@ -57,7 +57,8 @@ pub fn run(target: Target, is_private: bool, stop: &AtomicBool) -> Result<()> {
     Ok(())
 }
 
-/// The top right one of the monitor, which a window can change.
+/// The bottom right one of the monitor, which a window can change. Above the taskbar, unless
+/// something like a game covers the whole monitor.
 fn corner(target: Target) -> Option<POINT> {
     let monitor = match target {
         Target::Monitor(monitor) => monitor.handle,
@@ -67,10 +68,30 @@ fn corner(target: Target) -> Option<POINT> {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
     };
-    let RECT { right, top, .. } = unsafe { GetMonitorInfoW(monitor, &mut info) }
-        .as_bool()
-        .then_some(info.rcMonitor)?;
-    Some(POINT { x: right, y: top })
+    unsafe { GetMonitorInfoW(monitor, &mut info) }.ok().ok()?;
+    let RECT { right, bottom, .. } = if is_covered(&info.rcMonitor) {
+        info.rcMonitor
+    } else {
+        info.rcWork
+    };
+    Some(POINT {
+        x: right,
+        y: bottom,
+    })
+}
+
+fn is_covered(monitor: &RECT) -> bool {
+    let mut area = RECT::default();
+    unsafe {
+        let front = GetForegroundWindow();
+        // The desktop also has the size of the monitor.
+        front != GetShellWindow()
+            && GetWindowRect(front, &mut area).is_ok()
+            && area.left <= monitor.left
+            && area.top <= monitor.top
+            && area.right >= monitor.right
+            && area.bottom >= monitor.bottom
+    }
 }
 
 fn is_in_front() -> bool {
@@ -148,7 +169,7 @@ impl Window {
         unsafe {
             let flags = SWP_NOACTIVATE | SWP_NOSIZE | SWP_SHOWWINDOW;
             // Inside the monitor first, because each one has its own scale.
-            let (x, y) = (corner.x - 1, corner.y);
+            let (x, y) = (corner.x - 1, corner.y - 1);
             if old.is_none() {
                 SetWindowPos(self.0, Some(HWND_TOPMOST), x, y, 0, 0, flags)?;
             }
@@ -161,7 +182,7 @@ impl Window {
             let margin = (MARGIN * scale).round() as i32;
             let at = POINT {
                 x: corner.x - margin - side,
-                y: corner.y + margin,
+                y: corner.y - margin - side,
             };
             SetWindowPos(self.0, Some(HWND_TOPMOST), at.x, at.y, 0, 0, flags)?;
             Ok((dot, at))
