@@ -285,15 +285,13 @@ Os botões de baixar da landing usam `/api/download`, que leva direto ao instala
 
 ### Publicar uma versão
 
-Uma tag na `main` faz tudo, menos oferecer a versão:
-
 ```sh
-npm version 0.1.6 -w "@backseat/desktop" --no-git-tag-version --ignore-scripts
-git commit -am "chore(desktop): versão 0.1.6"
-git push origin main
-git tag -a v0.1.6 -m "O que mudou"
-git push origin v0.1.6
+npm run tag
 ```
+
+Precisa da `main` sem mudanças pendentes. Roda os testes rápidos, sobe o número, faz o commit e envia a `main` com a tag, sem perguntar nada. O número e o texto da Release são opcionais: `npm run tag 0.2.0 "O que mudou"`. Sem o texto, valem os commits desde a última versão. Uma tag enviada não pode ser trocada nem apagada.
+
+Daí em diante, é tudo no GitHub, menos oferecer a versão:
 
 1. `release-trigger.yml` confere que a tag está na `main`, espera os testes desse commit e aciona o repositório privado `backseat-deploy`. O único segredo daqui é o token que faz isso.
 2. O `backseat-deploy` gera o instalador, assina, cria a Release com a mensagem da tag, atualiza o servidor e registra a versão **interrompida**. Nenhum app a recebe ainda.
@@ -308,13 +306,17 @@ Se um passo falhar, use "Re-run failed jobs" na execução do `backseat-deploy`,
 
 ### Publicar do PC
 
-A reserva, sem o GitHub Actions. Não atualiza o servidor, e a versão é oferecida na hora.
+Mais rápido, porque reaproveita o que o PC já compilou, e não depende do GitHub Actions:
 
 ```sh
-npm run release
+npm run release:fast
 ```
 
-Precisa da `main` sem mudanças pendentes, do `gh` conectado, do atalho `backseat` do Docker, do `.env` do [servidor](#publicar) e da chave em `~/.tauri/backseat.key`. O número sobe sozinho, de 0.1.2 para 0.1.3. Para escolher outro, use `npm run release 0.2.0`.
+Termina igual à tag: Release criada, servidor atualizado e versão interrompida até você liberar. Aceita o número e o texto da mesma forma. Só pergunta a senha da chave na primeira vez, e a guarda em `~/.tauri/backseat.key.password`, que só a sua conta do Windows abre. Para esquecê-la, apague esse arquivo. Não espera os testes do GitHub, e para sozinho se o Defender acusar o instalador.
+
+Para conferir antes e oferecer na hora, sem atualizar o servidor, use `npm run release`, descrito abaixo.
+
+Os dois precisam da `main` sem mudanças pendentes, do `gh` conectado, do atalho `backseat` do Docker, do `.env` do [servidor](#publicar) e da chave em `~/.tauri/backseat.key`. O número sobe sozinho, de 0.1.2 para 0.1.3. Para escolher outro, use `npm run release 0.2.0`. O `npm run release`:
 
 1. Pergunta o que mudou e a senha da chave.
 2. Roda os testes rápidos, gera o instalador e o assina.

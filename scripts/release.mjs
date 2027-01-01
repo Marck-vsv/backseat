@@ -1,5 +1,7 @@
 // Builds, signs and publishes a version of the Windows app. Nothing leaves this PC before the
 // person says so. Usage: npm run release [VERSION]. Without one, it is the next patch.
+// `npm run release:fast [VERSION] ["WHAT CHANGED"]` asks nothing, and ends like a release made
+// by GitHub: the server updated and the version on hold.
 import { spawn } from "node:child_process";
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -12,17 +14,18 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const REPOSITORY = "Marck-vsv/backseat";
 const KEY = process.env.TAURI_SIGNING_PRIVATE_KEY ?? join(homedir(), ".tauri", "backseat.key");
-const VERSION_FILES = ["apps/desktop/package.json", "package-lock.json"];
-const COMPOSE = ["compose", "-f", "infra/compose.yml", "exec", "-T", "api", "backseat-api", "release"];
+export const VERSION_FILES = ["apps/desktop/package.json", "package-lock.json"];
+const SERVER = ["compose", "-f", "infra/compose.yml"];
+const RELEASES = [...SERVER, "exec", "-T", "api", "backseat-api", "release"];
 const SERVER_DOCKER = { DOCKER_CONTEXT: process.env.DOCKER_CONTEXT ?? "backseat" };
 
-class Stop extends Error {}
+export class Stop extends Error {}
 
 const read = (path) => readFileSync(join(root, path), "utf8");
-const step = (text) => console.log(`\n> ${text}`);
+export const step = (text) => console.log(`\n> ${text}`);
 
 /** With `show`, the output goes to the terminal instead of being returned. */
-function run(command, args, { env, show = false } = {}) {
+export function run(command, args, { env, show = false } = {}) {
   return new Promise((resolve, reject) => {
     const stdio = ["ignore", show ? "inherit" : "pipe", show ? "inherit" : "pipe"];
     const child = spawn(command, args, { cwd: root, env: { ...process.env, ...env }, stdio });
@@ -38,7 +41,7 @@ function run(command, args, { env, show = false } = {}) {
   });
 }
 
-const npm = (args, options) => run(process.execPath, [process.env.npm_execpath, ...args], options);
+export const npm = (args, options) => run(process.execPath, [process.env.npm_execpath, ...args], options);
 const tauri = (args, options) => run(process.execPath, [join(root, "node_modules/@tauri-apps/cli/tauri.js"), ...args], options);
 
 /** Lines that come from a pipe, which arrive all at once. */
@@ -96,7 +99,7 @@ async function isAccused(installer) {
   return run(program, args).then(() => false, () => true);
 }
 
-async function chooseVersion(asked) {
+export async function chooseVersion(asked) {
   const current = JSON.parse(read(VERSION_FILES[0])).version;
   const tags = (await run("git", ["ls-remote", "--tags", "origin"])).match(/(?<=refs\/tags\/v)\d+\.\d+\.\d+$/gm) ?? [];
   const latest = tags.reduce((newest, tag) => (isNewer(tag, newest) ? tag : newest), "0.0.0");
@@ -107,6 +110,39 @@ async function chooseVersion(asked) {
   if (!isNewer(version, latest)) throw new Stop(`a versão precisa ser maior que a ${latest}, já publicada`);
   if (isNewer(current, version)) throw new Stop(`a versão precisa ser pelo menos a ${current}, do package.json`);
   return { version, current };
+}
+
+/** From `[VERSION] ["WHAT CHANGED"]`. */
+export const readArguments = ([first, second]) =>
+  /^\d+\.\d+\.\d+$/.test(first ?? "") ? { asked: first, text: second } : { text: first };
+
+/** The commits since the last version, one per line. */
+export async function changesSinceLast() {
+  const last = await run("git", ["describe", "--tags", "--abbrev=0", "--match", "v*"]);
+  const commits = (await run("git", ["log", "--reverse", "--format=- %s", `${last}..HEAD`])).split("\n");
+  const changes = commits.filter((line) => line && !line.startsWith("- chore(desktop): versão"));
+  if (!changes.length) throw new Stop(`nada mudou desde a ${last}`);
+  return changes.join("\n");
+}
+
+/** Next to the key, and only this Windows account can open it. Asked for the first time. */
+async function savedPassword() {
+  const file = `${KEY}.password`;
+  // Windows PowerShell does not load its own modules with the path of the newer one.
+  const windows = (script, env) =>
+    run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference = "Stop"; ${script}`], {
+      env: { PSModulePath: undefined, PASSWORD_FILE: file, ...env },
+    });
+  if (existsSync(file)) {
+    return windows(`[Console]::OutputEncoding = [Text.Encoding]::UTF8
+      [Net.NetworkCredential]::new("", (Get-Content $env:PASSWORD_FILE | ConvertTo-SecureString)).Password`);
+  }
+  const password = await ask("Senha da chave, só desta vez: ", { hidden: true });
+  await checkPassword(password);
+  await windows("ConvertTo-SecureString $env:PASSWORD -AsPlainText -Force | ConvertFrom-SecureString | Set-Content $env:PASSWORD_FILE", {
+    PASSWORD: password,
+  });
+  return password;
 }
 
 async function checkPassword(password) {
@@ -125,23 +161,30 @@ async function checkPassword(password) {
   }
 }
 
+export function stopWith(error) {
+  console.error(`\nParou: ${error instanceof Stop ? error.message : error.stack}`);
+  process.exitCode = 1;
+}
+
 async function main() {
+  const fast = process.argv.includes("--fast");
+  const { asked, text } = readArguments(process.argv.slice(2).filter((argument) => argument !== "--fast"));
   step("Conferindo o repositório, o GitHub e o servidor");
   if (!existsSync(KEY)) throw new Stop(`a chave não está em ${KEY}`);
   const domain = existsSync(join(root, "infra/.env")) && /^DOMAIN=(\S+)/m.exec(read("infra/.env"))?.[1];
   if (!domain) throw new Stop("falta o DOMAIN em infra/.env");
   if ((await run("git", ["branch", "--show-current"])) !== "main") throw new Stop("vá para a main antes");
   if (await run("git", ["status", "--porcelain"])) throw new Stop("há mudanças sem commit");
-  await run("git", ["fetch", "-q", "origin", "main"]);
+  await run("git", ["fetch", "-q", "--tags", "origin", "main"]);
   if (await run("git", ["rev-list", "HEAD..origin/main"])) throw new Stop("a main do GitHub tem commits que faltam aqui");
   await run("gh", ["api", `repos/${REPOSITORY}`]);
-  await run("docker", COMPOSE, { env: SERVER_DOCKER });
-  const { version, current } = await chooseVersion(process.argv[2]);
+  await run("docker", RELEASES, { env: SERVER_DOCKER });
+  const { version, current } = await chooseVersion(asked);
 
   console.log(`Versão ${version}, para https://${domain}`);
-  const notes = await ask("O que mudou, em uma linha: ");
+  const notes = text ?? (fast ? await changesSinceLast() : await ask("O que mudou, em uma linha: "));
   if (!notes) throw new Stop("escreva o que mudou: aparece na Release");
-  const password = await ask("Senha da chave: ", { hidden: true });
+  const password = fast ? await savedPassword() : await ask("Senha da chave: ", { hidden: true });
   await checkPassword(password);
 
   step("Testes rápidos");
@@ -176,8 +219,12 @@ async function main() {
     console.log(`Defender: ${accused === undefined ? "não verificou" : accused ? "ACUSOU O ARQUIVO" : "nada encontrado"}`);
 
     console.log(`\nVersão ${version}: ${notes}`);
-    const answer = await ask("Publicar para todos agora? Escreva sim: ");
-    if (answer.toLowerCase() !== "sim") throw new Stop("nada foi publicado");
+    if (fast) {
+      if (accused) throw new Stop("o Defender acusou o instalador. Nada foi publicado");
+    } else {
+      const answer = await ask("Publicar para todos agora? Escreva sim: ");
+      if (answer.toLowerCase() !== "sim") throw new Stop("nada foi publicado");
+    }
 
     step("Publicando no GitHub");
     if (version !== current) await run("git", ["commit", "-qm", `chore(desktop): versão ${version}`, "--", ...VERSION_FILES]);
@@ -185,19 +232,26 @@ async function main() {
     await run("git", ["push", "-q", "origin", "main"]);
     const commit = await run("git", ["rev-parse", "HEAD"]);
     const release = ["release", "create", `v${version}`, path, "--repo", REPOSITORY, "--target", commit];
-    console.log(await run("gh", [...release, "--title", `Backseat ${version}`, "--notes", notes]));
+    console.log(await run("gh", [...release, "--title", `Backseat ${version}`, "--notes", notes, ...(fast ? ["--latest=false"] : [])]));
     const published = await run("gh", ["api", `repos/${REPOSITORY}/releases/tags/v${version}`, "--jq", ".assets[].digest"]);
     if (published !== `sha256:${createHash("sha256").update(installer).digest("hex")}`) {
       throw new Stop("o arquivo no GitHub não é igual ao daqui. Nenhum app foi avisado");
     }
 
-    step("Avisando os apps");
+    if (fast) {
+      step("Atualizando o servidor");
+      await run("docker", [...SERVER, "up", "-d", "--build", "--wait"], { env: SERVER_DOCKER, show: true }).catch((error) => {
+        throw new Stop(`${error.message}\nA Release existe, mas o servidor não foi atualizado e nenhum app foi avisado`);
+      });
+    }
+
+    step(fast ? "Registrando a versão, segurada" : "Avisando os apps");
     const url = `https://github.com/${REPOSITORY}/releases/download/v${version}/${name}`;
-    const offer = await run("docker", [...COMPOSE, "add", version, url, signature], { env: SERVER_DOCKER }).catch((error) => {
+    const offer = await run("docker", [...RELEASES, "add", ...(fast ? ["--hold"] : []), version, url, signature], { env: SERVER_DOCKER }).catch((error) => {
       throw new Stop(`${error.message}\nA Release existe, mas nenhum app foi avisado. O comando está no README, em Versões do app`);
     });
     console.log(offer);
-    console.log(`\nPronto. Quem abrir o app recebe a ${version}.`);
+    console.log(fast ? `\nPronto. A ${version} fica segurada até você liberar.` : `\nPronto. Quem abrir o app recebe a ${version}.`);
   } finally {
     if (!committed) await run("git", ["restore", "--", ...VERSION_FILES]);
   }
@@ -206,9 +260,6 @@ async function main() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // The build ends by itself with Ctrl+C, and then the version goes back to what it was.
   process.on("SIGINT", () => {});
-  await main().catch((error) => {
-    console.error(`\nParou: ${error instanceof Stop ? error.message : error.stack}`);
-    process.exitCode = 1;
-  });
+  await main().catch(stopWith);
   process.stdin.unref?.();
 }
