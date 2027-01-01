@@ -13,7 +13,7 @@ const path = (relative) => fileURLToPath(new URL(relative, root));
 const livekit = path("prototypes/video-probe/.tools/livekit-server/livekit-server.exe");
 
 const OFFSET = Number(process.env.PORT_OFFSET ?? 0);
-const PORTS = { database: 5433, livekit: 7880 + OFFSET, api: 8080 + OFFSET, web: 5173 + OFFSET, landing: 5174 + OFFSET };
+const PORTS = { database: 5433, livekit: 7880 + OFFSET, api: 8080 + OFFSET, web: 5173 + OFFSET, landing: 5174 + OFFSET, metrics: 9091 + OFFSET };
 /** Set by scripts/e2e-server.mjs, which has already started everything in containers. */
 const SERVER = process.env.E2E_SERVER;
 export const WEB_URL = SERVER ?? `http://127.0.0.1:${PORTS.web}`;
@@ -51,7 +51,7 @@ export async function startServices(webCommand) {
   }
   if (!existsSync(livekit)) throw new Error(`${livekit} is missing`);
   const pages = webCommand === "dev" ? ["web", "landing"] : ["web"];
-  for (const name of ["livekit", "api", ...pages]) {
+  for (const name of ["livekit", "api", "metrics", ...pages]) {
     if (await isOpen(PORTS[name])) throw new Error(`port ${PORTS[name]} (${name}) is in use`);
   }
   const running = [];
@@ -78,7 +78,9 @@ rtc: { tcp_port: 0, udp_port: ${PORTS.livekit + 2}, ips: { includes: [${address}
           DATABASE_URL: `postgres://backseat:backseat@127.0.0.1:${PORTS.database}/backseat`,
           ...process.env,
           LISTEN: `127.0.0.1:${PORTS.api}`,
+          METRICS_LISTEN: `127.0.0.1:${PORTS.metrics}`,
           LIVEKIT_URL: `ws://127.0.0.1:${PORTS.livekit}`,
+          LIVEKIT_API_URL: `http://127.0.0.1:${PORTS.livekit}`,
           LIVEKIT_API_KEY: "devkey",
           LIVEKIT_API_SECRET: "secret",
         },

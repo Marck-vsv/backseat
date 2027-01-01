@@ -105,6 +105,16 @@ for (const [scheme, route] of [["turn:", "udp"], ["turns:", "tls"]] as const) {
   });
 }
 
+test("gives the numbers only from the inside", async () => {
+  const read = (address: string) => compose("exec", "-T", "api", "wget", "-q", "-O", "-", `http://${address}/metrics`);
+  const api = read("backseat-api:9091");
+  assert.match(api, /^backseat_rooms_open [1-9]/m);
+  assert.match(api, /^backseat_streams_active [1-9]/m);
+  assert.match(read("livekit:6789"), /^livekit_/m);
+  assert.equal((await fetch(`${WEB_URL}/api/metrics`)).status, 404);
+  assert.doesNotMatch(await (await fetch(`${WEB_URL}/metrics`)).text(), /backseat_|livekit_/);
+});
+
 test("serves the page at any code, and keeps the inside closed", async () => {
   const page = await fetch(`${WEB_URL}/join/K7M2-QP9X`);
   assert.equal(page.status, 200);

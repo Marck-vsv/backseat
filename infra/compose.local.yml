@@ -12,3 +12,7 @@ services:
     ports: ["127.0.0.1:8090:8080"]
   livekit:
     ports: !override ["${PUBLIC_IP}:443:443/udp", "${PUBLIC_IP}:7881:7881", "${PUBLIC_IP}:7882:7882/udp"]
+
+networks:
+  # There is no monitoring stack here.
+  monitoring: !override {}

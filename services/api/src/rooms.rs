@@ -11,6 +11,8 @@ use backseat_api_types::{
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
+use crate::monitoring;
+
 /// 10 people watching, plus the one transmitting.
 pub const MAX_PEOPLE: usize = 11;
 /// Someone this far behind is disconnected, and gets the whole state when reconnecting.
@@ -64,6 +66,7 @@ impl Rooms {
             empty_since: Some(now),
         };
         self.rooms.insert(id, room);
+        monitoring::room_opened();
     }
 
     pub fn join(
@@ -96,6 +99,7 @@ impl Rooms {
         });
         self.sessions
             .insert(session_token.clone(), (room_id, person_id));
+        monitoring::joined(client);
         Ok(Joined {
             room_id,
             person_id,
@@ -208,6 +212,7 @@ impl Rooms {
         for (_, room) in &closed {
             self.codes.remove(&room.code);
         }
+        monitoring::rooms_closed(closed.len());
         closed.into_iter().map(|(id, _)| id).collect()
     }
 
@@ -229,6 +234,7 @@ impl Rooms {
         };
         let member = room.members.remove(at);
         self.sessions.remove(&member.session_token);
+        monitoring::left(member.person.client);
         for other in &mut room.members {
             other.envelopes.remove(&person_id);
         }
@@ -423,6 +429,47 @@ mod tests {
             room.now,
         );
         assert_eq!(result.err(), Some(ErrorCode::RoomNotFound));
+    }
+
+    #[test]
+    fn the_numbers_follow_who_comes_and_goes() {
+        monitoring::tests::with_metrics(|value| {
+            let numbers = || {
+                [
+                    "backseat_rooms_open",
+                    r#"backseat_participants{client="app"}"#,
+                    r#"backseat_participants{client="web"}"#,
+                ]
+                .map(|series| value(series).parse::<i32>().unwrap())
+            };
+            let mut room = Fixture::new();
+            assert_eq!(numbers(), [1, 0, 0]);
+            let ana = room.join("ana");
+            assert_eq!(numbers(), [1, 1, 0]);
+            let (name, key) = ("bia".into(), String::new());
+            let bia = room
+                .rooms
+                .join("CODE", name, key, Client::Browser, room.now);
+            let bia = bia.ok().unwrap();
+            assert_eq!(numbers(), [1, 1, 1]);
+
+            // A reconnection is the same person, and leaving twice is leaving once.
+            let (connection, _inbox) = room.connect(&ana);
+            room.rooms.disconnect(connection, room.now);
+            let (connection, _inbox) = room.connect(&ana);
+            assert_eq!(numbers(), [1, 1, 1]);
+            room.rooms.leave(&bia.session_token, room.now);
+            room.rooms.leave(&bia.session_token, room.now);
+            assert_eq!(numbers(), [1, 1, 0]);
+
+            room.rooms.disconnect(connection, room.now);
+            room.sweep_after(GRACE);
+            assert_eq!(numbers(), [1, 0, 0]);
+            room.sweep_after(TTL);
+            assert_eq!(numbers(), [0, 0, 0]);
+            assert_eq!(value(r#"backseat_joins_total{client="app"}"#), "1");
+            assert_eq!(value(r#"backseat_joins_total{client="web"}"#), "1");
+        });
     }
 
     #[test]

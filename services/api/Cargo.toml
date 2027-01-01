@@ -10,7 +10,10 @@ backseat-api-types = { path = "../../crates/api-types" }
 backseat-e2ee = { path = "../../crates/e2ee" }
 base64 = "0.23"
 livekit-token = "0.6"
+metrics = { version = "0.25.1", default-features = false }
+metrics-exporter-prometheus = { version = "0.19.0", default-features = false }
 rand = "0.10"
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
 semver = "1.0.28"
 serde_json = "1"
 sqlx = { version = "0.9", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "uuid"] }
@@ -24,5 +27,4 @@ uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 futures-util = "0.3"
-reqwest = { version = "0.13", default-features = false, features = ["json"] }
 tokio-tungstenite = "0.30"

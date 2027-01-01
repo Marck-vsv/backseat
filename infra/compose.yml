@@ -28,10 +28,12 @@ services:
     build: { context: .., dockerfile: infra/Dockerfile, target: api }
     environment:
       LISTEN: 0.0.0.0:8080
+      METRICS_LISTEN: 0.0.0.0:9091
       NO_COLOR: "1"
       BEHIND_PROXY: "true"
       DATABASE_URL: postgres://backseat:${POSTGRES_PASSWORD:?}@postgres/backseat
       LIVEKIT_URL: wss://${DOMAIN}
+      LIVEKIT_API_URL: http://livekit:7880
       LIVEKIT_API_KEY: backseat
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?}
     depends_on:
@@ -42,7 +44,11 @@ services:
       timeout: 5s
       start_period: 30s
       start_interval: 1s
-    networks: [public, data]
+    networks:
+      public:
+      data:
+      # Other projects may also have an `api` in there.
+      monitoring: { aliases: [backseat-api] }
 
   livekit:
     <<: *service
@@ -54,6 +60,7 @@ services:
       # the public one from inside.
       LIVEKIT_CONFIG: |
         port: 7880
+        prometheus_port: 6789
         rtc:
           tcp_port: 7881
           udp_port: 7882
@@ -69,6 +76,7 @@ services:
           allow_restricted_peer_cidrs: [172.30.77.10/32]
     ports: ["443:443/udp", "7881:7881", "7882:7882/udp"]
     networks:
+      # The only one: another could take over the default route, and the published ports with it.
       public: { ipv4_address: 172.30.77.10 }
 
   postgres:
@@ -121,3 +129,6 @@ networks:
       config: [{ subnet: 172.30.77.0/24 }]
   data:
     internal: true
+  # Belongs to the monitoring stack, which lives in another repository.
+  monitoring:
+    external: true

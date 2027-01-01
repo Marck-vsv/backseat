@@ -3,6 +3,7 @@ mod db;
 mod http;
 mod limit;
 mod media;
+pub mod monitoring;
 pub mod releases;
 mod rooms;
 mod socket;
@@ -14,6 +15,7 @@ use std::time::{Duration, Instant};
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderValue, Method, header};
+use axum::middleware;
 use backseat_api_types::Media;
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
@@ -38,6 +40,9 @@ const MINUTE: Duration = Duration::from_secs(60);
 #[derive(Clone)]
 pub struct Config {
     pub livekit: LiveKit,
+    /// Where the administration of LiveKit answers, over HTTP. Only LiveKit knows who is
+    /// transmitting, so without it the streams are not counted.
+    pub livekit_api: Option<String>,
     /// Reads the client address from the last `X-Forwarded-For` entry. Only safe when a
     /// proxy that writes it is the only way in.
     pub behind_proxy: bool,
@@ -46,16 +51,19 @@ pub struct Config {
     /// How long a room stays open with nobody inside.
     pub room_ttl: Duration,
     pub sweep_interval: Duration,
+    pub count_interval: Duration,
 }
 
 impl Config {
     pub fn new(livekit: LiveKit) -> Self {
         Self {
             livekit,
+            livekit_api: None,
             behind_proxy: false,
             grace: Duration::from_secs(20),
             room_ttl: 10 * MINUTE,
             sweep_interval: Duration::from_secs(1),
+            count_interval: Duration::from_secs(10),
         }
     }
 }
@@ -130,12 +138,14 @@ pub async fn serve(listener: TcpListener, pool: PgPool, config: Config) -> Resul
                 .allow_methods([Method::POST])
                 .allow_headers([header::CONTENT_TYPE]),
         )
+        .layer(middleware::from_fn(monitoring::measure))
         .with_state(app.clone())
         .into();
     let service = router.into_make_service_with_connect_info::<SocketAddr>();
     tokio::select! {
         result = axum::serve(listener, service) => result.map_err(|e| e.to_string()),
         () = sweep(&app) => Ok(()),
+        () = count_streams(&app.config) => Ok(()),
     }
 }
 
@@ -159,6 +169,25 @@ async fn sweep(app: &App) {
             // The rooms close again after the next restart.
             tracing::error!(%error, "could not close rooms");
         }
+    }
+}
+
+async fn count_streams(config: &Config) {
+    let Some(address) = &config.livekit_api else {
+        return std::future::pending().await;
+    };
+    let mut interval = tokio::time::interval(config.count_interval);
+    let mut failing = false;
+    loop {
+        interval.tick().await;
+        let count = config.livekit.count_streams(address).await;
+        if let Err(error) = &count
+            && !failing
+        {
+            tracing::warn!(%error, "could not count the streams");
+        }
+        failing = count.is_err();
+        monitoring::streams(count.ok());
     }
 }
 

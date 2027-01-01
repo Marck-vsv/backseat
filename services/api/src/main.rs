@@ -1,7 +1,7 @@
 use std::env;
 use std::process::ExitCode;
 
-use backseat_api::{Config, LiveKit, releases};
+use backseat_api::{Config, LiveKit, monitoring, releases};
 use sqlx::PgPool;
 use tokio::net::TcpListener;
 use uuid::Uuid;
@@ -57,15 +57,26 @@ async fn run() -> Result<(), String> {
         .map_err(|e| format!("invalid LiveKit key: {e}"))?;
     let config = Config {
         behind_proxy: env::var("BEHIND_PROXY").is_ok_and(|value| value == "true"),
+        livekit_api: env::var("LIVEKIT_API_URL").ok(),
         ..Config::new(livekit)
     };
     let pool = database().await?;
-    let address = env::var("LISTEN").unwrap_or("127.0.0.1:8080".into());
+    let listener = listen("LISTEN", "127.0.0.1:8080").await?;
+    let metrics_listener = listen("METRICS_LISTEN", "127.0.0.1:9091").await?;
+    let metrics = monitoring::install()?;
+    tokio::select! {
+        result = backseat_api::serve(listener, pool, config) => result,
+        result = monitoring::serve(metrics_listener, metrics) => result,
+    }
+}
+
+async fn listen(name: &str, default: &str) -> Result<TcpListener, String> {
+    let address = env::var(name).unwrap_or(default.into());
     let listener = TcpListener::bind(&address)
         .await
         .map_err(|e| format!("could not listen on {address}: {e}"))?;
     tracing::info!("listening on {address}");
-    backseat_api::serve(listener, pool, config).await
+    Ok(listener)
 }
 
 #[cfg(unix)]

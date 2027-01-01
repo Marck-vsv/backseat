@@ -107,7 +107,7 @@ Quando alguém sai, quem transmite cria outra chave de mídia e a envia só a qu
 | `shared/testdata` | Vetores que conferem Rust e web | |
 | `prototypes` | Medem `crates/capture` com tons e imagens de teste, fora do workspace | Ferramentas de teste |
 
-Ainda não existem: as métricas e o painel.
+O painel que mostra as [métricas](#métricas) fica em outro repositório.
 
 ### Regras que atravessam o código
 
@@ -199,10 +199,11 @@ Precisa de uma máquina Linux com Docker e IPv4 público, ARM64 ou AMD64, e de u
 
 Uma vez:
 
-1. No DNS, aponte o domínio e o `turn.` dele para a máquina, só com registros A. Com IPv6, o Docker pode esconder o endereço de quem conecta, e o limite de tentativas passaria a valer para todos juntos.
-2. No firewall do provedor, abra as portas da tabela acima. O SSH deve aceitar só chave.
-3. No PC, copie `infra/.env.example` para `.env`, na mesma pasta, e preencha. Guarde uma cópia: ele fica fora do git.
-4. No PC, crie o atalho para o Docker da máquina: `docker context create backseat --docker host=ssh://USUARIO@IP`.
+1. Na máquina, crie a rede por onde as métricas saem: `docker network create monitoring`. Sem ela, os contêineres não sobem.
+2. No DNS, aponte o domínio e o `turn.` dele para a máquina, só com registros A. Com IPv6, o Docker pode esconder o endereço de quem conecta, e o limite de tentativas passaria a valer para todos juntos.
+3. No firewall do provedor, abra as portas da tabela acima. O SSH deve aceitar só chave.
+4. No PC, copie `infra/.env.example` para `.env`, na mesma pasta, e preencha. Guarde uma cópia: ele fica fora do git.
+5. No PC, crie o atalho para o Docker da máquina: `docker context create backseat --docker host=ssh://USUARIO@IP`.
 
 Sempre:
 
@@ -258,18 +259,32 @@ Medido em 30/12/2026 neste PC, sem otimização de compilação, com 100 salas c
 
 O vídeo não passa por aqui. Só vale dividir o estado se a espera pelo mutex aparecer nas métricas. O primeiro passo seria assinar os tokens fora dele, que é quase todo o custo de conectar.
 
-### Métricas a criar
+### Métricas
 
-Sem pessoa nem sala como label.
+Duas portas no formato do Prometheus, só nas redes internas do Docker. Nenhuma é publicada nem passa pelo Caddy.
 
-| Evento | Como distinguir |
-| --- | --- |
-| Reconexão normal | Conexão de uma sessão que já tinha entrado |
-| Sessão expirada | Remoção por passar do prazo sem voltar, e não por `/rooms/leave` |
-| Servidor reiniciado | Horário de início do processo. `session_invalid` logo depois dele vem do reinício |
-| Sala encerrada | Fechada por ficar vazia |
-| Falha no LiveKit | Só o cliente vê. Precisa de um aviso anônimo do cliente à API |
-| Espera pelo mutex | Histograma do tempo até obter a trava |
+| Endereço | Rede | O que tem |
+| --- | --- | --- |
+| `backseat-api:9091/metrics` | `monitoring` | Os números da tabela abaixo |
+| `livekit:6789/metrics` | `backseat_public` | Banda, faixas e participantes, com nomes `livekit_*` |
+
+| Nome | Tipo | Labels | O que conta |
+| --- | --- | --- | --- |
+| `backseat_rooms_open` | gauge | | Salas abertas, mesmo vazias: elas fecham 10 minutos depois |
+| `backseat_participants` | gauge | `client`: `app` ou `web` | Pessoas nas salas. Quem caiu conta por mais 20 segundos |
+| `backseat_streams_active` | gauge | | Pessoas transmitindo, mesmo em pausa. `NaN` quando o LiveKit não responde |
+| `backseat_joins_total` | counter | `client` | Entradas, incluindo a de quem cria a sala |
+| `backseat_join_failures_total` | counter | `reason`: `wrong_code` ou `rate_limited` | Códigos errados, e tentativas de entrar ou criar sala barradas pelo limite |
+| `backseat_http_requests_total` | counter | `route`, `status` | Pedidos à API |
+| `backseat_http_request_duration_seconds` | histogram | `route` | Tempo de resposta. Em `/session`, só o início da conexão |
+
+- **Nenhum label identifica alguém.** Nada de IP, código de sala, nome ou id. `route` é o molde da rota, como `/updates/{version}`, e o que não existe vira `unmatched`.
+- **Só o LiveKit sabe quem transmite.** A API pergunta a ele a cada 10 segundos, em `LIVEKIT_API_URL`.
+- **O LiveKit não entra na `monitoring`.** Uma segunda rede pode mudar a rota dele e as portas por onde passa a mídia. Por isso é o Prometheus que entra na `backseat_public`.
+
+Com o `npm run dev`, os números da API ficam em `http://localhost:9091/metrics`.
+
+Ainda não são medidos: reconexões, sessões expiradas, falhas de mídia vistas pelo cliente e a espera pelo mutex.
 
 ## Versões do app
 

@@ -13,6 +13,7 @@ use backseat_api_types::{
 use semver::Version;
 use uuid::Uuid;
 
+use crate::monitoring::{self, Refusal};
 use crate::{App, code, db, is_public_key, releases};
 
 const MAX_NAME_LENGTH: usize = 32;
@@ -74,6 +75,7 @@ pub async fn create_room(
     {
         let (now, mut state) = (Instant::now(), app.state());
         if state.new_rooms.is_blocked(address, now) {
+            monitoring::refused(Refusal::RateLimited);
             return Err(ErrorCode::TooManyAttempts.into());
         }
         state.new_rooms.hit(address, now);
@@ -125,6 +127,7 @@ pub async fn join_room(
     let address = client_address(&app, peer, &headers);
     let (now, mut state) = (Instant::now(), app.state());
     if state.wrong_codes.is_blocked(address, now) {
+        monitoring::refused(Refusal::RateLimited);
         return Err(ErrorCode::TooManyAttempts.into());
     }
     let joined = code::normalize(&code)
@@ -132,6 +135,7 @@ pub async fn join_room(
         .and_then(|code| state.rooms.join(&code, name, public_key, client, now));
     if matches!(joined, Err(ErrorCode::RoomNotFound)) {
         state.wrong_codes.hit(address, now);
+        monitoring::refused(Refusal::WrongCode);
     }
     Ok(Json(joined?))
 }
