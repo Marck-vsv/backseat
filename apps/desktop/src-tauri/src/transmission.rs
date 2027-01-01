@@ -15,10 +15,13 @@ use crate::Failure;
 use crate::capture::{Capture, Signal};
 use crate::keys::Keys;
 use crate::publish::{Publisher, Tracks};
-use crate::source::Source;
+use crate::source::{Sound, Source};
 
 /// Time for the envelopes to arrive before the new key is used.
 const ROTATION_DELAY: Duration = Duration::from_millis(500);
+/// After a change, the old source stays this long, for friends to have the new one on the screen
+/// before it goes away. On the same PC they need about 0.3 s.
+const OVERLAP: Duration = Duration::from_secs(1);
 
 /// Where to transmit, and as whom.
 #[derive(Deserialize)]
@@ -63,6 +66,14 @@ pub struct Transmission {
     commands: mpsc::UnboundedSender<Command>,
 }
 
+/// What was on the air before the last change.
+struct Leaving {
+    tracks: Tracks,
+    /// Dropped with the tracks. Absent if it was paused.
+    _capture: Option<Capture>,
+    end: Pin<Box<Sleep>>,
+}
+
 struct Live<E> {
     publisher: Publisher,
     keys: Keys,
@@ -70,6 +81,7 @@ struct Live<E> {
     tracks: Tracks,
     /// Absent while paused: nothing is captured then.
     capture: Option<Capture>,
+    leaving: Option<Leaving>,
     /// Which capture it is. What an older one still tells is ignored.
     turn: u64,
     away: bool,
@@ -106,6 +118,7 @@ impl Transmission {
             source,
             tracks,
             capture: None,
+            leaving: None,
             turn: 0,
             away: false,
             signals,
@@ -120,7 +133,7 @@ impl Transmission {
         let (commands, inbox) = mpsc::unbounded_channel();
         tokio::spawn(async move {
             let failure = live.run(inbox, events, told).await;
-            block_in_place(|| live.capture = None);
+            block_in_place(|| (live.capture, live.leaving) = (None, None));
             if let Some(failure) = failure {
                 (live.emit)(Event::Ended { failure });
             }
@@ -185,7 +198,7 @@ impl<E: Fn(Event)> Live<E> {
                     }
                     Some(Command::Pause(paused)) => {
                         let paused = paused.unwrap_or(self.capture.is_some());
-                        if let Err(failure) = self.pause(paused) {
+                        if let Err(failure) = self.pause(paused).await {
                             return Some(failure);
                         }
                     }
@@ -193,6 +206,9 @@ impl<E: Fn(Event)> Live<E> {
                 () = async { rotation.as_mut().expect("checked below").await }, if rotation.is_some() => {
                     rotation = None;
                     self.publisher.use_key(&self.keys);
+                }
+                () = async { self.leaving.as_mut().expect("checked below").end.as_mut().await }, if self.leaving.is_some() => {
+                    self.leave().await;
                 }
                 event = events.recv() => match event {
                     None | Some(RoomEvent::Disconnected { .. }) => return Some(Failure::Unreachable),
@@ -234,11 +250,23 @@ impl<E: Fn(Event)> Live<E> {
         Ok(())
     }
 
-    fn pause(&mut self, paused: bool) -> Result<(), Failure> {
+    /// Ends what is left of the source from before.
+    async fn leave(&mut self) {
+        if let Some(Leaving {
+            tracks, _capture, ..
+        }) = self.leaving.take()
+        {
+            block_in_place(|| drop(_capture));
+            self.publisher.unpublish(tracks).await;
+        }
+    }
+
+    async fn pause(&mut self, paused: bool) -> Result<(), Failure> {
         if paused == self.capture.is_none() {
             return Ok(());
         }
         if paused {
+            self.leave().await;
             block_in_place(|| self.capture = None);
         } else {
             self.capture()?;
@@ -251,6 +279,7 @@ impl<E: Fn(Event)> Live<E> {
     /// The new source comes in before the old one leaves, so that nobody sees it end. If it
     /// does not work, the old one stays.
     async fn change(&mut self, source: Source) -> Result<(), Failure> {
+        self.leave().await;
         let tracks = self.publisher.publish(&source, &self.keys).await?;
         let was_paused = self.capture.is_none();
         let old = (
@@ -265,8 +294,14 @@ impl<E: Fn(Event)> Live<E> {
             self.publisher.unpublish(failed).await;
             return Err(failure);
         }
-        block_in_place(|| drop(old.2));
-        self.publisher.unpublish(old.1).await;
+        if self.source.sound == Sound::None {
+            old.1.silence();
+        }
+        self.leaving = Some(Leaving {
+            tracks: old.1,
+            _capture: old.2,
+            end: Box::pin(sleep(OVERLAP)),
+        });
         if was_paused {
             (self.emit)(Event::Paused { paused: false });
         }

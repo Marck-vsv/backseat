@@ -9,6 +9,7 @@ export type { Media, Person } from "@backseat/api-types";
 export { ApiError, type RoomError } from "./api.ts";
 export { readCode } from "./code.ts";
 export { canDecrypt, type Stream } from "./media.ts";
+export type { RemoteVideoTrack } from "livekit-client";
 export type { RoomSession, RoomState } from "./session.ts";
 export { loadVolume, saveVolume, type Volume } from "./volume.ts";
 

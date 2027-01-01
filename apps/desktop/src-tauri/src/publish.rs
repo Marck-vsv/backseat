@@ -40,6 +40,15 @@ pub struct Tracks {
 }
 
 impl Tracks {
+    /// Nothing else of this sound goes out, while the picture is still there.
+    pub fn silence(&self) {
+        for (_, track) in &self.published {
+            if let LocalTrack::Audio(track) = track {
+                track.mute();
+            }
+        }
+    }
+
     pub fn set_paused(&self, paused: bool) {
         for (_, track) in &self.published {
             if paused {

@@ -18,7 +18,7 @@ export interface Stream {
   paused: boolean;
   /** The window that it shows is minimized or closed, and the last image stays. */
   away: boolean;
-  /** Which screen of the person it is, and its quality. Known before watching. */
+  /** Which screen of the person it is, or 0 for a window, and its quality. Known before watching. */
   screen?: number | undefined;
   frameRate?: number | undefined;
   height?: number | undefined;
@@ -56,6 +56,12 @@ class PersonKeys extends BaseKeyProvider {
     this.onSetEncryptionKey(material, identity, generation % this.getOptions().keyringSize);
   }
 }
+
+/** From the oldest to the newest. There is no unencrypted mode, so an open track is never played. */
+const encrypted = (person: RemoteParticipant, source: Track.Source) =>
+  [...person.trackPublications.values()].filter(
+    (publication) => publication.source === source && publication.isEncrypted,
+  );
 
 export const canDecrypt = () => isE2EESupported();
 
@@ -125,7 +131,7 @@ export class LiveKitConnection implements MediaConnection {
     const me = this.#room.localParticipant.identity.replace(/:watch$/, "");
     const transmitting = [...this.#room.remoteParticipants.values()].filter(
       (person) =>
-        person.identity !== me && person.getTrackPublication(Track.Source.ScreenShare)?.isEncrypted,
+        person.identity !== me && encrypted(person, Track.Source.ScreenShare).length,
     );
     const watched = this.#chosen ?? new Set([transmitting[0]?.identity]);
     this.streams = transmitting.map((person) => this.#stream(person, watched.has(person.identity)));
@@ -135,25 +141,27 @@ export class LiveKitConnection implements MediaConnection {
   #stream(person: RemoteParticipant, watching: boolean): Stream {
     const [video, audio] = [Track.Source.ScreenShare, Track.Source.ScreenShareAudio].map(
       (source) => {
-        const publication = person.getTrackPublication(source);
-        // There is no unencrypted mode, so an open track is never played.
-        if (!publication?.isEncrypted) return undefined;
-        if (publication.isDesired !== watching) publication.setSubscribed(watching);
-        return watching ? publication.track : undefined;
+        // While the source changes there are two, and the old one stays until the new one is here.
+        const [newest, ...older] = encrypted(person, source).reverse();
+        if (newest && newest.isDesired !== watching) newest.setSubscribed(watching);
+        for (const old of older) if (old.isDesired && !watching) old.setSubscribed(false);
+        return watching ? (newest?.track ?? older.find(({ track }) => track)?.track) : undefined;
       },
     );
-    const screen = person.getTrackPublication(Track.Source.ScreenShare);
+    const screen = encrypted(person, Track.Source.ScreenShare).at(-1);
+    const paused = !!screen?.isMuted;
     const [, number, frameRate] = /^screen:(\d+):(\d+)$/.exec(screen?.trackName ?? "") ?? [];
     return {
       personId: person.identity,
       watching,
-      paused: !!screen?.isMuted,
+      paused,
       // The other side is `apps/desktop/src-tauri/src/publish.rs`.
       away: !!person.attributes["away"],
       screen: number ? Number(number) : undefined,
       frameRate: frameRate ? Number(frameRate) : undefined,
       height: screen?.dimensions?.height,
-      hasSound: !!person.getTrackPublication(Track.Source.ScreenShareAudio)?.isEncrypted,
+      // Sound that is muted while the picture is not is from before a change, on its way out.
+      hasSound: encrypted(person, Track.Source.ScreenShareAudio).some(({ isMuted }) => !isMuted || paused),
       video: video as RemoteVideoTrack | undefined,
       audio: audio as RemoteAudioTrack | undefined,
     };

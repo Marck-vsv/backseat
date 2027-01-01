@@ -1,4 +1,4 @@
-import { loadVolume, saveVolume, type Stream, type Volume } from "@backseat/room";
+import { loadVolume, type RemoteVideoTrack, saveVolume, type Stream, type Volume } from "@backseat/room";
 import { useEffect, useRef, useState } from "react";
 
 import { enterFullScreen, isTouch, useFullScreen } from "./full-screen.ts";
@@ -16,9 +16,34 @@ interface TileProps {
   onStop(): void;
 }
 
+/** Longer than any picture should take, for a phone that refuses to play out of sight. */
+const PATIENCE = 2000;
+
+/** The newest track that already has a picture, so that a change of source is not seen. */
+function useWhenReady(newest: RemoteVideoTrack | undefined): RemoteVideoTrack | undefined {
+  const [ready, setReady] = useState(newest);
+  const waiting = !!ready && !!newest && ready !== newest;
+  useEffect(() => {
+    if (!newest) return;
+    const accept = () => setReady(newest);
+    if (!waiting) return accept();
+    const trial = document.createElement("video");
+    trial.addEventListener("loadeddata", accept);
+    newest.attach(trial);
+    const timer = setTimeout(accept, PATIENCE);
+    return () => {
+      clearTimeout(timer);
+      trial.removeEventListener("loadeddata", accept);
+      newest.detach(trial);
+    };
+  }, [newest, waiting]);
+  return ready;
+}
+
 export function Tile(props: TileProps) {
   const { stream, name, source, hasKey, reconnecting, enlarged, onResize, onStop } = props;
-  const { video, audio, hasSound, height, frameRate } = stream;
+  const { audio, hasSound, height, frameRate } = stream;
+  const video = useWhenReady(stream.video);
   const { t } = useI18n();
   const frame = useRef<HTMLElement>(null);
   const full = useFullScreen(frame);
@@ -28,10 +53,17 @@ export function Tile(props: TileProps) {
 
   useEffect(() => {
     const element = videoElement.current;
-    if (!video || !element) return;
-    video.attach(element);
-    return () => void video.detach(element);
+    // Takes the place of the track from before in the same stream, without a blank moment.
+    if (video && element) video.attach(element);
   }, [video]);
+  const attached = useRef(video);
+  attached.current = video;
+  useEffect(() => {
+    const element = videoElement.current;
+    return () => {
+      if (element) attached.current?.detach(element);
+    };
+  }, []);
 
   useEffect(() => {
     const element = audioElement.current;
