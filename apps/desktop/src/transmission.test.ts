@@ -7,7 +7,7 @@ import type { RoomSession, RoomState } from "@backseat/room";
 import type { Engine, EngineEvent, Failure, Source, Start } from "./engine.ts";
 import { Transmission } from "./transmission.ts";
 
-const SOURCE: Source = { screen: "one", number: 1, quality: "1080p60", sound: true };
+const SOURCE: Source = { screen: "one", number: 1, quality: "1080p60", sound: { mode: "none" } };
 const OTHER: Source = { ...SOURCE, screen: "two", number: 2 };
 const person = (id: string) => ({ id, name: id, public_key: "", client: "app" }) as Person;
 
@@ -119,6 +119,19 @@ test("whoever enters while it starts is not forgotten", async () => {
   assert.deepEqual(engine.starts[0]?.people, [person("ana")]);
   await settle();
   assert.equal(engine.orders.at(-1), "people ana,bia");
+});
+
+test("knows when the window is away, also before the start is answered", async () => {
+  const { engine, transmission } = setUp();
+  const start = engine.start.bind(engine);
+  engine.start = async (options, onEvent) => {
+    onEvent({ type: "away", away: true });
+    return start(options, onEvent);
+  };
+  await transmission.start(SOURCE);
+  assert.equal(transmission.getState()?.away, true);
+  engine.emit({ type: "away", away: false });
+  assert.equal(transmission.getState()?.away, false);
 });
 
 test("passes the envelopes on through the session", async () => {

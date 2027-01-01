@@ -1,5 +1,6 @@
 //! Sound of the programs allowed by the rules, mixed into one stream.
 
+pub mod browser_tabs;
 pub mod loopback;
 pub mod mixer;
 pub mod process_tree;

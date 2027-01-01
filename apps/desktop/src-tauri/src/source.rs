@@ -2,6 +2,7 @@ use backseat_capture::screen::encoder::Settings;
 use backseat_capture::screen::gpu::{self, Monitor, Size};
 use backseat_capture::screen::source::Target;
 use backseat_capture::screen::window::WindowId;
+use backseat_capture::sound::selection::Rules;
 use serde::Deserialize;
 
 use crate::Failure;
@@ -12,7 +13,40 @@ pub struct Source {
     #[serde(flatten)]
     pub picture: Picture,
     pub quality: Quality,
-    pub sound: bool,
+    pub sound: Sound,
+}
+
+/// Programs go by the name of their executable.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "mode", rename_all = "snake_case")]
+pub enum Sound {
+    All {
+        without: Vec<String>,
+    },
+    /// Of the program that the window belongs to.
+    Window,
+    Program {
+        program: String,
+    },
+    None,
+}
+
+impl Source {
+    /// Nothing when friends only watch.
+    pub fn sound_rules(&self) -> Result<Option<Rules>, Failure> {
+        let mut rules = Rules::new(std::process::id());
+        match (&self.sound, &self.picture) {
+            (Sound::None, _) => return Ok(None),
+            (Sound::All { without }, _) => rules.muted = without.clone(),
+            (Sound::Program { program }, _) => rules.only = vec![program.clone()],
+            (Sound::Window, &Picture::Window { handle, pid }) => {
+                let program = WindowId { handle, pid }.program();
+                rules.only = vec![program.ok_or(Failure::WindowLost)?];
+            }
+            (Sound::Window, Picture::Screen { .. }) => return Err(Failure::Internal),
+        }
+        Ok(Some(rules))
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -108,11 +142,33 @@ mod tests {
 
     #[test]
     fn takes_a_screen_or_a_window() {
-        let screen = r#"{"screen":"DISPLAY1","number":2,"quality":"1080p30","sound":true}"#;
+        let screen =
+            r#"{"screen":"DISPLAY1","number":2,"quality":"1080p30","sound":{"mode":"none"}}"#;
         assert!(matches!(read(screen), Picture::Screen { number: 2, .. }));
-        let window = r#"{"handle":131400,"pid":77,"quality":"720p60","sound":false}"#;
+        let window = r#"{"handle":131400,"pid":77,"quality":"720p60","sound":{"mode":"window"}}"#;
         let window = read(window);
         assert!(matches!(window, Picture::Window { pid: 77, .. }));
         assert!(matches!(window.find(), Err(Failure::WindowLost)));
+    }
+
+    #[test]
+    fn each_kind_of_sound_has_its_rules() {
+        let rules = |sound: &str| {
+            let json = format!(
+                r#"{{"screen":"DISPLAY1","number":1,"quality":"1080p30","sound":{sound}}}"#
+            );
+            serde_json::from_str::<Source>(&json).unwrap().sound_rules()
+        };
+        assert!(rules(r#"{"mode":"none"}"#).unwrap().is_none());
+        let all = rules(r#"{"mode":"all","without":["a.exe"]}"#)
+            .unwrap()
+            .unwrap();
+        assert_eq!((all.muted, all.only), (vec!["a.exe".to_owned()], vec![]));
+        let one = rules(r#"{"mode":"program","program":"b.exe"}"#)
+            .unwrap()
+            .unwrap();
+        assert_eq!((one.muted, one.only), (vec![], vec!["b.exe".to_owned()]));
+        // Never everything by mistake.
+        assert!(rules(r#"{"mode":"window"}"#).is_err());
     }
 }

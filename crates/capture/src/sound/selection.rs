@@ -23,6 +23,8 @@ pub struct Rules {
     pub exclude_own_children: bool,
     /// Names that stay out with their whole tree.
     pub excluded: Vec<String>,
+    /// Names that stay out one process at a time: a game opened by one of them still gets in.
+    pub muted: Vec<String>,
     /// If not empty, only these programs and their children get in.
     pub only: Vec<String>,
     /// Only children of these processes. The self-test uses it to ignore the rest of the PC.
@@ -35,10 +37,26 @@ impl Rules {
             own_pid,
             exclude_own_children: true,
             excluded: Vec::new(),
+            muted: Vec::new(),
             only: Vec::new(),
             only_under: Vec::new(),
         }
     }
+}
+
+/// Plays the sound of other programs, in a process of its own below them.
+const EMBEDDED: &str = "msedgewebview2.exe";
+
+/// The program that people see behind a process.
+pub fn program_of(tree: &ProcessTree, pid: Pid) -> Option<&Process> {
+    let is_embedded = |process: &Process| process.name.eq_ignore_ascii_case(EMBEDDED);
+    let process = tree.get(pid)?;
+    if !is_embedded(process) {
+        return Some(process);
+    }
+    let ancestors = tree.ancestors(pid);
+    let mut above = ancestors.iter().filter_map(|&pid| tree.get(pid));
+    above.find(|above| !is_embedded(above)).or(Some(process))
 }
 
 /// Takes `game` and `Game.EXE` as `game.exe`.
@@ -83,6 +101,10 @@ fn exclusion(tree: &ProcessTree, rules: &Rules, process: &Process) -> Option<Rea
     if DISCORD.contains(&name.as_str()) {
         return Some(Reason::Discord);
     }
+    let is_muted = |name: &str| rules.muted.iter().any(|n| n.eq_ignore_ascii_case(name));
+    if !rules.muted.is_empty() && program_of(tree, process.pid).is_some_and(|p| is_muted(&p.name)) {
+        return Some(Reason::ExcludedByUser);
+    }
     let excluded = |name: &str| rules.excluded.iter().any(|n| n.eq_ignore_ascii_case(name));
     let by_ancestor = ancestors
         .iter()
@@ -103,6 +125,8 @@ fn is_requested(tree: &ProcessTree, rules: &Rules, process: &Process) -> bool {
         rules.only_under.is_empty() || ancestors.iter().any(|pid| rules.only_under.contains(pid));
     let named = |pid: Pid| {
         tree.get(pid)
+            // Almost everything is below the shell.
+            .filter(|p| !p.name.eq_ignore_ascii_case(SHELL))
             .is_some_and(|p| rules.only.iter().any(|n| n.eq_ignore_ascii_case(&p.name)))
     };
     let matches =
@@ -216,6 +240,38 @@ mod tests {
         ]);
         let result = run(&tree, &[1, 2, 3, 4], &rules());
         assert!(result.values().all(|d| *d == Skip(Reason::Discord)));
+    }
+
+    #[test]
+    fn a_muted_program_does_not_take_what_it_opened() {
+        let tree = tree(&[
+            (1, 0, "steam.exe"),
+            (2, 1, "jogo.exe"),
+            (3, 0, "Teams.exe"),
+            (4, 3, "msedgewebview2.exe"),
+            (5, 4, "msedgewebview2.exe"),
+        ]);
+        let muted = |names: &[&str]| Rules {
+            muted: names.iter().map(|name| name.to_string()).collect(),
+            ..rules()
+        };
+        let result = run(&tree, &[1, 2, 5], &muted(&["Steam.exe", "teams.exe"]));
+        assert_eq!(result[&1], Skip(Reason::ExcludedByUser));
+        assert_eq!(result[&2], Capture);
+        assert_eq!(result[&5], Skip(Reason::ExcludedByUser));
+        let result = run(&tree, &[1, 2], &muted(&["jogo.exe"]));
+        assert_eq!(result[&1], Skip(Reason::ContainsExcluded(2)));
+    }
+
+    #[test]
+    fn only_the_shell_brings_nothing() {
+        let tree = tree(&[(1, 0, "explorer.exe"), (2, 1, "musica.exe")]);
+        let only = Rules {
+            only: vec!["explorer.exe".into()],
+            ..rules()
+        };
+        let result = run(&tree, &[1, 2], &only);
+        assert!(result.values().all(|d| matches!(d, Skip(_))));
     }
 
     #[test]

@@ -39,6 +39,10 @@ pub enum Event {
     Paused {
         paused: bool,
     },
+    /// The window is minimized or closed, or came back.
+    Away {
+        away: bool,
+    },
     /// Part of the sound is missing. The transmission goes on.
     SoundFailed,
     /// Over, without being asked to.
@@ -208,6 +212,7 @@ impl<E: Fn(Event)> Live<E> {
                     _ if turn != self.turn => {}
                     Signal::Away(away) => {
                         if std::mem::replace(&mut self.away, away) != away {
+                            (self.emit)(Event::Away { away });
                             self.publisher.set_away(away).await;
                         }
                     }

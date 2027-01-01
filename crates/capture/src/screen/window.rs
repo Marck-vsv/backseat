@@ -9,9 +9,11 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, Result};
 
 use super::gpu::{Monitor, Size, monitors};
-use crate::sound::process_tree::Pid;
+use crate::sound::process_tree::{Pid, Process, ProcessTree};
 use crate::sound::selection::{Rules, stays_out};
 use crate::sound::{processes, programs};
+
+const STORE_FRAME: &str = "applicationframehost.exe";
 
 /// Windows reuses handles. The process tells if it is still the window that was chosen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -45,6 +47,13 @@ impl WindowId {
         unsafe { IsIconic(window).as_bool() || !IsWindowVisible(window).as_bool() }
     }
 
+    /// Executable of the program that it shows, as `Rules` takes it.
+    pub fn program(self) -> Option<String> {
+        let tree = processes::snapshot().ok()?;
+        let process = tree.get(shown_by(&tree, self.hwnd(), self.pid))?;
+        Some(process.name.to_lowercase())
+    }
+
     /// Where most of it is.
     pub fn monitor(self) -> Result<Option<Monitor>> {
         let handle = unsafe { MonitorFromWindow(self.hwnd(), MONITOR_DEFAULTTONEAREST) };
@@ -59,6 +68,19 @@ fn owner(window: HWND) -> Option<Pid> {
     (pid != 0).then_some(pid)
 }
 
+/// Windows frames store apps with a window of its own, and the app is inside it.
+fn shown_by(tree: &ProcessTree, window: HWND, pid: Pid) -> Pid {
+    let is_frame = |process: &Process| process.name.eq_ignore_ascii_case(STORE_FRAME);
+    if !tree.get(pid).is_some_and(is_frame) {
+        return pid;
+    }
+    let mut inside: Vec<HWND> = Vec::new();
+    let found = LPARAM(&raw mut inside as isize);
+    let _ = unsafe { EnumChildWindows(Some(window), Some(collect), found) };
+    let mut pids = inside.into_iter().filter_map(owner);
+    pids.find(|&other| other != pid).unwrap_or(pid)
+}
+
 fn attribute<T: Default>(window: HWND, which: DWMWINDOWATTRIBUTE) -> Option<T> {
     let mut value = T::default();
     let size = size_of::<T>() as u32;
@@ -71,15 +93,28 @@ fn is_cloaked(window: HWND) -> bool {
     attribute::<u32>(window, DWMWA_CLOAKED).is_some_and(|reasons| reasons != 0)
 }
 
+/// Every top window that is shown, minimized ones too, and whose it is.
+pub(crate) fn all_shown() -> Result<Vec<(HWND, Pid)>> {
+    let mut handles: Vec<HWND> = Vec::new();
+    unsafe { EnumWindows(Some(collect), LPARAM(&raw mut handles as isize))? };
+    let shown = |window: &HWND| unsafe { IsWindowVisible(*window) }.as_bool();
+    let handles = handles.into_iter().filter(shown);
+    Ok(handles
+        .filter_map(|window| Some((window, owner(window)?)))
+        .collect())
+}
+
 /// The ones that the taskbar shows, from front to back. Minimized ones have no image, so they
 /// are left out, and so is everything that `rules` keeps out of the sound.
 pub fn list(rules: &Rules) -> Result<Vec<Window>> {
-    let mut handles: Vec<HWND> = Vec::new();
-    unsafe { EnumWindows(Some(collect), LPARAM(&raw mut handles as isize))? };
-    handles.retain(|&window| is_for_people(window));
+    let mut shown = all_shown()?;
+    shown.retain(|&(window, _)| is_for_people(window));
     let tree = processes::snapshot()?;
-    let found = handles.into_iter().filter_map(|window| {
-        let pid = owner(window).filter(|&pid| !stays_out(&tree, rules, pid))?;
+    let found = shown.into_iter().filter_map(|(window, pid)| {
+        let program = shown_by(&tree, window, pid);
+        if stays_out(&tree, rules, program) {
+            return None;
+        }
         let title = title(window)?;
         let area: RECT = attribute(window, DWMWA_EXTENDED_FRAME_BOUNDS)?;
         Some(Window {
@@ -88,7 +123,7 @@ pub fn list(rules: &Rules) -> Result<Vec<Window>> {
                 pid,
             },
             title,
-            program: programs::name(&tree, pid)?,
+            program: programs::name(&tree, program)?,
             size: Size {
                 width: (area.right - area.left).max(0) as u32,
                 height: (area.bottom - area.top).max(0) as u32,

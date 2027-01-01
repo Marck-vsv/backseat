@@ -25,8 +25,10 @@ export interface OwnStream {
   screen: number;
   height: number;
   frameRate: number;
-  sound: boolean;
+  sound: "all" | "none" | { program: string };
   paused: boolean;
+  /** The window that it shows is minimized or closed. */
+  away: boolean;
   /** In milliseconds, without the time spent paused. */
   elapsed(): number;
 }
@@ -294,15 +296,18 @@ export function RoomView({ session, code, name, onAgain, host }: RoomViewProps) 
 
 function OwnBar({ own, host }: { own: OwnStream; host: RoomHost }) {
   const { t } = useI18n();
-  const { screen, height, frameRate, sound, paused } = own;
+  const { screen, height, frameRate, sound, paused, away } = own;
   const summary = t("own_summary", {
     source: t("source_screen_number", { number: screen }),
     quality: t("quality", { height, frameRate }),
-    sound: t(sound ? "own_sound_all" : "own_sound_none"),
+    sound:
+      typeof sound === "object"
+        ? t("own_sound_program", sound)
+        : t(sound === "all" ? "own_sound_all" : "own_sound_none"),
   });
   return (
     <div className="own" role="status" data-paused={paused}>
-      <strong>{t(paused ? "own_paused" : "own_live")}</strong>
+      <strong>{t(paused ? "own_paused" : away ? "own_away" : "own_live")}</strong>
       <span className="own-summary">{summary}</span>
       <Clock elapsed={own.elapsed} />
       <div className="own-actions">

@@ -248,8 +248,9 @@ export function App({ preferences, onPreferences }: AppProps) {
   );
 }
 
-function toOwn({ source, paused, before, since }: Live): RoomHost["own"] {
+function toOwn({ source, paused, away, before, since }: Live): RoomHost["own"] {
   const { height, frameRate } = QUALITIES[source.quality];
   const elapsed = () => (paused ? before : before + Date.now() - since);
-  return { screen: source.number, height, frameRate, sound: source.sound, paused, elapsed };
+  const sound = source.sound.mode === "program" ? { program: source.sound.name } : source.sound.mode;
+  return { screen: source.number, height, frameRate, sound, paused, away, elapsed };
 }

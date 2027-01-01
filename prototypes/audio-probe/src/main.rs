@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use backseat_capture::sound::selection::{self, Rules, normalize_name};
-use backseat_capture::sound::{init_com, mixer, processes, sessions};
+use backseat_capture::sound::{browser_tabs, init_com, mixer, processes, sessions};
 use clap::{Args, Parser, Subcommand};
 
 type Result<T> = std::result::Result<T, String>;
@@ -37,6 +37,8 @@ enum Command {
         #[command(flatten)]
         filter: Filter,
     },
+    /// Diz em quais navegadores o Discord está aberto, também numa aba em segundo plano
+    Abas,
     /// Mede, com tons gerados pelo próprio probe, se a exclusão funciona
     Autoteste,
     /// Processo auxiliar do autoteste
@@ -86,6 +88,12 @@ fn main() -> ExitCode {
                 saida,
                 filter,
             } => record(&filter.rules(), Duration::from_secs(segundos), &saida),
+            Command::Abas => {
+                let start = std::time::Instant::now();
+                let found = browser_tabs::with_discord().map_err(|e| e.to_string())?;
+                println!("Discord aberto em: {found:?} ({:.0?})", start.elapsed());
+                Ok(())
+            }
             Command::Autoteste => match selftest::run()? {
                 true => Ok(()),
                 false => Err("o autoteste não passou".into()),

@@ -20,7 +20,23 @@ export interface Source {
   /** The one that people see. */
   number: number;
   quality: Quality;
-  sound: boolean;
+  sound: Sound;
+}
+
+/** Programs go by the name of their executable. */
+export type Sound =
+  | { mode: "all"; without: string[] }
+  | { mode: "program"; program: string; name: string }
+  | { mode: "none" };
+
+/** One whose sound can go along. */
+export interface Program {
+  id: string;
+  name: string;
+  kind: "game" | "browser" | "music" | "editor" | "other";
+  playing: boolean;
+  /** It stays out because something that was left out runs below it. */
+  blocked: boolean;
 }
 
 export interface Screen {
@@ -39,6 +55,7 @@ export interface Start {
 export type EngineEvent =
   | { type: "envelope"; message: ClientMessage }
   | { type: "paused"; paused: boolean }
+  | { type: "away"; away: boolean }
   | { type: "sound_failed" }
   | { type: "ended"; failure: Failure };
 
@@ -67,7 +84,9 @@ export const engine: Engine = {
 
 export const listScreens = () => invoke<Screen[]>("screens");
 
-export const listHeardPrograms = () => invoke<string[]>("heard_programs");
+export const listPrograms = (without: string[]) => invoke<Program[]>("list_programs", { without });
+
+export const listBrowsersWithDiscord = () => invoke<string[]>("browsers_with_discord");
 
 export async function takeScreenshot(screen: string, width: number, height: number) {
   const pixels = await invoke<ArrayBuffer>("screenshot", { screen, width, height });

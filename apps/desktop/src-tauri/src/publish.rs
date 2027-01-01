@@ -18,7 +18,7 @@ use backseat_capture::sound::mixer::SAMPLE_RATE;
 
 use crate::Failure;
 use crate::keys::Keys;
-use crate::source::{Picture, Source};
+use crate::source::{Picture, Sound, Source};
 
 const CHANNELS: u32 = 2;
 /// The other side is `packages/room/src/media.ts`.
@@ -128,7 +128,7 @@ impl Publisher {
             ..Default::default()
         };
         let mut wanted = vec![(LocalTrack::Video(track), options)];
-        if source.sound {
+        if source.sound != Sound::None {
             let sound =
                 NativeAudioSource::new(AudioSourceOptions::default(), SAMPLE_RATE, CHANNELS, 0);
             tracks.sound = Some(sound.clone());

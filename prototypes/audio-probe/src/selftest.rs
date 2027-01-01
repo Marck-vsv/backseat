@@ -271,7 +271,7 @@ type Scenario = fn(&Stage, &mut Checks) -> Result<(), String>;
 
 /// Devolve `true` se todos os cenários passaram.
 pub fn run() -> Result<bool, String> {
-    let scenarios: [(&str, Scenario); 8] = [
+    let scenarios: [(&str, Scenario); 9] = [
         ("Tons da especificação", specification),
         ("Discord entre um lançador e um jogo", discord_in_the_middle),
         ("Programas abertos no meio da gravação", opened_later),
@@ -285,6 +285,10 @@ pub fn run() -> Result<bool, String> {
         (
             "Programa excluído que fecha e deixa o filho tocando",
             excluded_closes,
+        ),
+        (
+            "Programas desligados no “Tudo”, e “Um programa”",
+            chosen_programs,
         ),
     ];
     let stage = Stage::new()?;
@@ -475,5 +479,45 @@ fn excluded_closes(stage: &Stage, checks: &mut Checks) -> Result<(), String> {
         checks.absent(slice(&recording, from, to), 880, reference);
     }
     checks.absent(slice(&recording, 0.3, 1.3), 1000, reference);
+    Ok(())
+}
+
+/// Os dois modos da tela de escolha em que a pessoa aponta programas, ao mesmo tempo.
+fn chosen_programs(stage: &Stage, checks: &mut Checks) -> Result<(), String> {
+    let _chain = stage.chain(&[link("tom-lancador.exe", 550), link("tom-jogo.exe", 770)])?;
+    let _music = stage.chain(&[link("tom-musica.exe", 880)])?;
+    let _other = stage.chain(&[link("tom-outro.exe", 660)])?;
+    std::thread::sleep(Duration::from_millis(700));
+    let without = Rules {
+        muted: vec!["tom-lancador.exe".into(), "tom-musica.exe".into()],
+        ..rules()
+    };
+    let only = Rules {
+        only: vec!["tom-jogo.exe".into()],
+        ..rules()
+    };
+    let (without, only) = std::thread::scope(|scope| {
+        let only = scope.spawn(move || {
+            init_com().map_err(|e| e.to_string())?;
+            record(&only, 4.0)
+        });
+        let without = record(&without, 4.0);
+        let only = only.join().map_err(|_| "a segunda gravação falhou")?;
+        Ok::<_, String>((without?, only?))
+    })?;
+    println!("  “Tudo”, sem o lançador e sem a música:");
+    let audio = slice(&without, 1.0, 4.0);
+    let game = checks.present(audio, 770);
+    let other = checks.present(audio, 660);
+    checks.equal((770, game), (660, other));
+    checks.absent(audio, 550, game);
+    checks.absent(audio, 880, game);
+    println!("  “Um programa”, o jogo:");
+    let audio = slice(&only, 1.0, 4.0);
+    let alone = checks.present(audio, 770);
+    checks.equal((770, game), (770, alone));
+    for frequency in [550, 660, 880] {
+        checks.absent(audio, frequency, alone);
+    }
     Ok(())
 }

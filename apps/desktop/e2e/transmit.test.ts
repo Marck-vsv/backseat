@@ -83,6 +83,8 @@ async function mainWindow(): Promise<Page> {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   assert.ok(page, "the main window did not open");
+  // A step that gets stuck fails by its own name, and not in a later one.
+  page.setDefaultTimeout(10_000);
   page.on("pageerror", (error) => assert.fail(error));
   page.on("console", (message) => {
     if (message.type() === "error") console.error(`app: ${message.text()}`);
@@ -190,7 +192,7 @@ async function start(sound: "Tudo" | "Sem som", confirm = "Começar a transmitir
 
 /** Quiet and short, because it comes out of the speakers of whoever is at this PC. */
 async function withTone<T>(run: () => Promise<T>): Promise<T> {
-  tone = spawn(path("target/release/audio-probe.exe"), ["tom", "--hz", "660", "--volume", "0.003"]);
+  tone = spawn(path("target/release/audio-probe.exe"), ["tom", "--hz", "660", "--volume", "0.003", "--vida-ms", "60000"]);
   await app.waitForTimeout(700);
   try {
     return await run();
@@ -228,6 +230,39 @@ test("creates a room and transmits the screen with sound", async () => {
   assert.ok(heard > -90, `660 Hz at ${heard} dB`);
   await app.screenshot({ path: `${shots}app-live.png` });
   await friend.screenshot({ path: `${shots}app-friend.png` });
+});
+
+test("lets through only the programs that were chosen", async () => {
+  const change = async (choose: () => Promise<void>) => {
+    await button(app, "Trocar fonte").click();
+    await choose();
+    await button(app, "Trocar agora").click();
+    await app.getByRole("dialog").waitFor({ state: "detached" });
+    // The sound of the last source may still be on its way.
+    await friend.waitForTimeout(1500);
+    return level(friend, 660);
+  };
+  const TONE = /audio-probe/i;
+  await withTone(async () => {
+    const alone = await change(async () => {
+      await button(app, "Um programa").click();
+      await app.getByRole("radio", { name: TONE }).click();
+    });
+    assert.ok(alone > -90, `the chosen program did not go: ${alone} dB`);
+    await app.getByText(/som de audio-probe/i).waitFor();
+
+    const without = await change(async () => {
+      await button(app, "Tudo").click();
+      const program = app.getByRole("switch", { name: TONE });
+      assert.equal(await program.getAttribute("aria-checked"), "true");
+      await program.click();
+      assert.equal(await program.getAttribute("aria-checked"), "false");
+    });
+    assert.ok(without < alone - 20, `${without} dB with it off, ${alone} dB alone`);
+
+    const all = await change(() => button(app, "Tudo").click());
+    assert.ok(all > alone - 6, `${all} dB with everything, ${alone} dB alone`);
+  });
 });
 
 test("shows the own screen in the middle, enlarged or set aside", async () => {
@@ -278,7 +313,7 @@ test("shows a single window, and says when it is minimized or closed", async () 
   });
   const tell = (command: string) => game?.stdin?.write(`${command}\n`);
   // The picker does not list windows yet.
-  const source = { handle, pid, quality: "1080p60", sound: false };
+  const source = { handle, pid, quality: "1080p60", sound: { mode: "none" } };
   await app.evaluate((source) => {
     const tauri = (window as unknown as { __TAURI_INTERNALS__: { invoke: Function } }).__TAURI_INTERNALS__;
     return tauri.invoke("change_source", { source });
@@ -304,12 +339,15 @@ test("shows a single window, and says when it is minimized or closed", async () 
   const notice = friend.getByText("Duda minimizou ou fechou a janela.");
   assert.equal(await notice.count(), 0);
 
+  const ownNotice = app.getByText("Sua janela foi minimizada ou fechada");
   tell("minimizar");
   await notice.waitFor();
+  await ownNotice.waitFor();
   assert.ok(await isTheWindow());
   await friend.screenshot({ path: `${shots}app-friend-away.png` });
   tell("restaurar");
   await notice.waitFor({ state: "detached" });
+  await ownNotice.waitFor({ state: "detached" });
   await keepsMoving(friend);
 
   tell("fechar");
@@ -321,7 +359,7 @@ test("shows a single window, and says when it is minimized or closed", async () 
   await late.getByText("Duda minimizou ou fechou a janela.").waitFor();
   await late.waitForFunction(() => (document.querySelector("video")?.videoWidth ?? 0) > 0);
   await button(late, "Sair").click();
-  await app.getByText("Você está transmitindo").waitFor();
+  await ownNotice.waitFor();
 });
 
 test("changes the source without leaving the air, and keeps going when someone leaves", async () => {

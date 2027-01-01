@@ -1,19 +1,20 @@
 import type { Locale } from "@backseat/i18n";
-import { LockIcon, StopIcon, useI18n } from "@backseat/ui";
+import { StopIcon, useI18n } from "@backseat/ui";
 import { useEffect, useId, useState } from "react";
 
 import {
   failureText,
   type Failure,
-  listHeardPrograms,
   listScreens,
   type Quality,
   type Screen,
+  type Sound,
   type Source,
   toFailure,
 } from "./engine.ts";
 import { Overlay } from "./modal.tsx";
 import { ScreenPicture } from "./screen-picture.tsx";
+import { isComplete, SoundPanel } from "./sound-panel.tsx";
 
 export const QUALITIES: Record<Quality, { height: number; frameRate: number; rate: number }> = {
   "720p60": { height: 720, frameRate: 60, rate: 3 },
@@ -36,9 +37,9 @@ export function Picker({ locale, last, changing, onStart, onClose }: PickerProps
   const { t } = useI18n();
   const id = useId();
   const [screens, setScreens] = useState<Screen[]>([]);
-  const [programs, setPrograms] = useState<string[]>([]);
+
   const [chosen, setChosen] = useState(last?.screen);
-  const [sound, setSound] = useState<boolean>();
+  const [sound, setSound] = useState<Sound>();
   const [quality, setQuality] = useState<Quality>(last?.quality ?? "1080p30");
   const [starting, setStarting] = useState(false);
   const [failure, setFailure] = useState<Failure>();
@@ -46,7 +47,7 @@ export function Picker({ locale, last, changing, onStart, onClose }: PickerProps
   useEffect(() => {
     const refresh = () => {
       listScreens().then(setScreens, () => setFailure("internal"));
-      listHeardPrograms().then(setPrograms, () => setPrograms([]));
+
     };
     refresh();
     const timer = setInterval(refresh, 2 * REFRESH);
@@ -58,7 +59,7 @@ export function Picker({ locale, last, changing, onStart, onClose }: PickerProps
   const nameOf = (index: number) => t("source_screen_number", { number: index + 1 });
 
   const start = async () => {
-    if (!current || sound === undefined) return;
+    if (!current || !isComplete(sound)) return;
     setStarting(true);
     setFailure(undefined);
     try {
@@ -68,18 +69,7 @@ export function Picker({ locale, last, changing, onStart, onClose }: PickerProps
       setStarting(false);
     }
   };
-  const heard = () => {
-    if (!programs.length) return t("picker_all_nothing");
-    const list = new Intl.ListFormat(locale).format([...programs, t("picker_all_later")]);
-    return t("picker_all", { programs: list });
-  };
-  const message = failure
-    ? t(failureText(failure))
-    : sound === undefined
-      ? t("picker_choose")
-      : sound
-        ? heard()
-        : t("picker_none");
+
   return (
     <Overlay className="picker" labelledBy={id} onClose={onClose}>
       <div className="picker-card">
@@ -117,38 +107,12 @@ export function Picker({ locale, last, changing, onStart, onClose }: PickerProps
               </div>
             </div>
           </section>
-          <section className="picker-hear" aria-label={t("picker_hear")}>
-            <h3>{t("picker_hear")}</h3>
-            <div
-              className="segments picker-sound"
-              role="group"
-              aria-label={t("picker_sound")}
-              data-missing={sound === undefined}
-            >
-              {[true, false].map((option) => (
-                <button
-                  key={String(option)}
-                  type="button"
-                  aria-pressed={sound === option}
-                  onClick={() => setSound(option)}
-                >
-                  {t(option ? "picker_sound_all" : "picker_sound_none")}
-                </button>
-              ))}
-            </div>
-            <div className="picker-excluded">
-              <span className="picker-lock">
-                <LockIcon />
-              </span>
-              <span>
-                <span className="picker-excluded-name">{t("picker_excluded")}</span>
-                <span className="picker-excluded-text">{t("picker_excluded_text")}</span>
-              </span>
-            </div>
-            <div className="picker-message" role="status" data-warning={!!failure}>
-              {message}
-            </div>
-          </section>
+          <SoundPanel
+            locale={locale}
+            sound={sound}
+            failure={failure && t(failureText(failure))}
+            onChange={setSound}
+          />
         </div>
         <div className="picker-end">
           <div className="segments picker-quality" role="group" aria-label={t("picker_quality")}>
@@ -167,7 +131,7 @@ export function Picker({ locale, last, changing, onStart, onClose }: PickerProps
           <button
             className="filled picker-start"
             type="button"
-            disabled={sound === undefined || !current || starting}
+            disabled={!isComplete(sound) || !current || starting}
             onClick={() => void start()}
           >
             {t(changing ? "picker_change" : "picker_start")}

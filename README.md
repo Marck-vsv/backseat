@@ -339,6 +339,21 @@ O som é capturado programa por programa, para deixar o Discord e o próprio Bac
 - **Se um programa tem um excluído abaixo dele, o som do próprio programa se perde.**
 - **O que sai do app não volta para a sala.** O `e2e:app` confere isso, e reprova com a exclusão desligada.
 
+#### O que dá para escolher
+
+| Modo | O que vai |
+| --- | --- |
+| Tudo | Todos os programas, menos os desligados na lista. Os que abrirem depois entram sozinhos |
+| Só a janela | O programa da janela transmitida. O motor já aceita, e o app passa a oferecer junto com as janelas |
+| Um programa | Ele e o que ele abriu |
+| Sem som | Nada |
+
+Discord e Backseat ficam fora em todos. Desligar um programa no "Tudo" não tira o que ele abriu: sem a Steam, o jogo continua. O contrário não dá: desligar o jogo também cala a Steam, e a lista mostra isso.
+
+**Discord no navegador.** A voz da chamada iria junto com o som do navegador, então o app avisa. Ele lê só os nomes das abas, pela acessibilidade do Windows, e nunca o conteúdo das páginas. No Chrome, acha também em segundo plano e minimizado. No Edge minimizado, não acha. Firefox não foi testado.
+
+`cargo run --release -- autoteste`, em `prototypes/audio-probe`, confere os modos com tons. `abas` diz em quais navegadores o Discord foi encontrado.
+
 Não testados: troca de fone durante a captura, e mixers virtuais como Voicemeeter e Sonar, que podem levar a voz do Discord para outro processo.
 
 ### Vídeo
@@ -371,6 +386,12 @@ Entram na lista as que aparecem na barra de tarefas e não estão minimizadas. D
 O aviso vai como atributo de quem transmite no LiveKit, que o servidor lê. Ele só diz que a janela saiu, nunca qual é.
 
 `cargo run --release -- janelas` confere tudo isso com uma janela própria, e `janelas --tela-cheia` ocupa a tela por uns 40 segundos em cada placa. Não testados: janela que muda de monitor e menus que o programa abre em janelas separadas.
+
+#### A bolinha de transmissão
+
+Enquanto transmite, uma bolinha vermelha aparece e some no canto superior direito do monitor transmitido, com até 50% de opacidade. Ela some quando o Backseat está na frente ou a transmissão está pausada, e fica parada se as animações do Windows estão desligadas.
+
+Os amigos não a veem, porque o Windows a deixa fora de qualquer captura, e os cliques passam por ela. Um jogo em tela cheia exclusiva de verdade a esconde. `cargo run --release -- bolinha` confere isso cobrindo a tela por uns 20 segundos. Não foi medido se ela aumenta o atraso dos comandos em jogos.
 
 #### Intel ocupada perde quadros
 

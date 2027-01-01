@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use backseat_capture::screen::encoder::{Encoded, Encoder, Settings};
 use backseat_capture::screen::gpu::{Adapter, Converter, Gpu};
 use backseat_capture::screen::source::ScreenCapture;
-use backseat_capture::screen::{self, adapter_for, encoding_adapters};
+use backseat_capture::screen::{self, adapter_for, encoding_adapters, indicator};
 use backseat_capture::sound::mixer::SAMPLE_RATE;
 use backseat_capture::sound::recorder::{self, Event};
 use backseat_capture::sound::selection::Rules;
@@ -65,8 +65,18 @@ impl Capture {
             stop: stop.clone(),
             threads: Vec::new(),
         };
+        let rules = source.sound_rules()?;
         let (ready, started) = mpsc::channel();
         let (source, video) = (source.clone(), tracks.video.clone());
+        capture.spawn("indicator", {
+            let (picture, stop) = (source.picture.clone(), stop.clone());
+            move || {
+                // The transmission does not depend on it.
+                if let Ok(found) = picture.find() {
+                    let _ = indicator::run(found.target(), true, &stop);
+                }
+            }
+        });
         capture.spawn("screen", {
             let (stop, tell) = (stop.clone(), tell.clone());
             move || {
@@ -85,10 +95,10 @@ impl Capture {
             }
         });
         started.recv().unwrap_or(Err(Failure::Internal))?;
-        if let Some(sound) = tracks.sound.clone() {
+        if let (Some(sound), Some(rules)) = (tracks.sound.clone(), rules) {
             capture.spawn("sound", move || {
                 let failed = || tell(Signal::Failed(Failure::Sound));
-                if transmit_sound(&sound, &stop, failed).is_err() {
+                if transmit_sound(&sound, &rules, &stop, failed).is_err() {
                     failed();
                 }
             });
@@ -334,18 +344,19 @@ fn send(video: &NativeVideoSource, resolution: &VideoResolution, encoded: &Encod
 /// `missing` is called when a program is left out. The rest of the sound goes on.
 fn transmit_sound(
     sound: &NativeAudioSource,
+    rules: &Rules,
     stop: &AtomicBool,
     missing: impl Fn(),
 ) -> Result<(), String> {
     init_com().map_err(|error| error.to_string())?;
-    let rules = Rules::new(std::process::id());
+
     let mut observe = |event: Event| {
         if let Event::Failed(_) = event {
             missing();
         }
     };
     let mut block = Vec::with_capacity(SOUND_BLOCK * 2);
-    recorder::record(&rules, SOUND_HOLD_BACK, &mut observe, |frames| {
+    recorder::record(rules, SOUND_HOLD_BACK, &mut observe, |frames| {
         for frame in frames {
             block.extend(to_pcm(*frame));
             if block.len() == SOUND_BLOCK * 2 {

@@ -1,5 +1,6 @@
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Foundation::S_OK;
+use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
 use windows::Win32::Media::Audio::{
     AudioSessionStateActive, AudioSessionStateExpired, DEVICE_STATE_ACTIVE, IAudioSessionControl2,
     IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, eRender,
@@ -16,6 +17,8 @@ pub struct Session {
     pub device: String,
     /// Playing now, and not just open.
     pub playing: bool,
+    /// How loud it is right now, from 0 to 1.
+    pub peak: f32,
 }
 
 #[derive(Debug, Default)]
@@ -67,6 +70,10 @@ unsafe fn read_device(
                 pid: if system { 0 } else { control.GetProcessId()? },
                 device: name.to_owned(),
                 playing: state == AudioSessionStateActive,
+                peak: control
+                    .cast::<IAudioMeterInformation>()
+                    .and_then(|meter| meter.GetPeakValue())
+                    .unwrap_or_default(),
             });
         }
     }

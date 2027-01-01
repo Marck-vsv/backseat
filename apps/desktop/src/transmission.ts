@@ -8,6 +8,8 @@ const MAX_DELAY = 5000;
 export interface Live {
   source: Source;
   paused: boolean;
+  /** The window that it shows is minimized or closed. */
+  away: boolean;
   /** Milliseconds transmitted until the last pause. */
   before: number;
   /** When it was last resumed. */
@@ -34,6 +36,8 @@ export class Transmission {
   #live: Live | undefined;
   /** What the engine knows. Absent when it is not running. */
   #known: Place | undefined;
+  /** It can come before `start` is answered. */
+  #away = false;
   #delay = FIRST_DELAY;
   #retry: ReturnType<typeof setTimeout> | undefined;
 
@@ -59,7 +63,8 @@ export class Transmission {
       if (this.#ended()) return this.#halt();
       const live = this.#live;
       const since = live && !live.paused ? live.since : Date.now();
-      this.#set({ source, paused: false, before: live?.before ?? 0, since });
+      const away = this.#away;
+      this.#set({ source, paused: false, away, before: live?.before ?? 0, since });
       this.#follow();
     });
   }
@@ -126,6 +131,8 @@ export class Transmission {
     if (this.#session.getState().personId !== personId) throw "unreachable" satisfies Failure;
     const { url, publish_token } = media;
     const place = { room_id: this.#session.roomId, person_id: personId, url, publish_token };
+    this.#away = false;
+    if (this.#live?.away) this.#set({ ...this.#live, away: false });
     const shortcut = await this.#engine.start({ place, people, source, paused }, (event) => {
       this.#receive(event, known);
     });
@@ -144,6 +151,10 @@ export class Transmission {
       }
       case "paused":
         this.#paused(event.paused);
+        break;
+      case "away":
+        this.#away = event.away;
+        if (this.#live) this.#set({ ...this.#live, away: event.away });
         break;
       case "sound_failed":
         this.#events.onFailure("sound");

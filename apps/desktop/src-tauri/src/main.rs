@@ -14,8 +14,9 @@ use std::sync::{Mutex, MutexGuard};
 use backseat_api_types::Person;
 use backseat_capture::screen::gpu::{self, Size};
 use backseat_capture::screen::snapshot;
+use backseat_capture::sound::programs::Kind;
 use backseat_capture::sound::selection::Rules;
-use backseat_capture::sound::{init_com, programs};
+use backseat_capture::sound::{browser_tabs, init_com, programs};
 use serde::Serialize;
 use tauri::async_runtime::spawn_blocking;
 use tauri::ipc::{Channel, Response};
@@ -115,12 +116,52 @@ async fn screenshot(screen: String, width: u32, height: u32) -> Result<Response,
     blocking(take).await.map(Response::new)
 }
 
-/// Programs whose sound would go along right now.
+#[derive(Serialize)]
+struct Program {
+    id: String,
+    name: String,
+    kind: &'static str,
+    playing: bool,
+    blocked: bool,
+}
+
+impl From<programs::Program> for Program {
+    fn from(program: programs::Program) -> Self {
+        Self {
+            id: program.id,
+            name: program.name,
+            kind: match program.kind {
+                Kind::Game => "game",
+                Kind::Browser => "browser",
+                Kind::Music => "music",
+                Kind::Editor => "editor",
+                Kind::Other => "other",
+            },
+            playing: program.playing,
+            blocked: program.blocked,
+        }
+    }
+}
+
+/// Programs whose sound can go along, with these left out.
 #[tauri::command]
-async fn heard_programs() -> Result<BTreeSet<String>, Failure> {
+async fn list_programs(without: Vec<String>) -> Result<Vec<Program>, Failure> {
     blocking(|| {
         init_com()?;
-        Ok(programs::heard(&Rules::new(std::process::id()))?)
+        let mut rules = Rules::new(std::process::id());
+        rules.muted = without;
+        let list = programs::list(&rules)?;
+        Ok(list.into_iter().map(Program::from).collect())
+    })
+    .await
+}
+
+/// Browsers where the voice of a Discord call would go along with the rest.
+#[tauri::command]
+async fn browsers_with_discord() -> Result<BTreeSet<String>, Failure> {
+    blocking(|| {
+        init_com()?;
+        Ok(browser_tabs::with_discord()?)
     })
     .await
 }
@@ -260,7 +301,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             screens,
             screenshot,
-            heard_programs,
+            list_programs,
+            browsers_with_discord,
             start_transmission,
             change_source,
             set_people,
