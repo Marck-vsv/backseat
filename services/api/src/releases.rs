@@ -7,8 +7,7 @@ use sqlx::PgPool;
 
 use crate::decode;
 
-pub const USAGE: &str =
-    "usage: backseat-api release [add VERSION URL SIGNATURE | hold VERSION | resume VERSION]";
+pub const USAGE: &str = "usage: backseat-api release [add [--hold] VERSION URL SIGNATURE | hold VERSION | resume VERSION]";
 
 /// The newest one that is not held, if it is newer than `current`.
 pub async fn newer_than(pool: &PgPool, current: &Version) -> sqlx::Result<Option<Update>> {
@@ -32,7 +31,12 @@ pub async fn newer_than(pool: &PgPool, current: &Version) -> sqlx::Result<Option
 pub async fn manage(pool: &PgPool, arguments: &[&str]) -> Result<String, String> {
     match arguments {
         [] => {}
-        ["add", version, url, signature] => add(pool, version, url, signature.trim()).await?,
+        ["add", "--hold", version, url, signature] => {
+            add(pool, version, url, signature.trim(), true).await?
+        }
+        ["add", version, url, signature] => {
+            add(pool, version, url, signature.trim(), false).await?
+        }
         ["hold", version] => set_held(pool, version, true).await?,
         ["resume", version] => set_held(pool, version, false).await?,
         _ => return Err(USAGE.into()),
@@ -40,19 +44,27 @@ pub async fn manage(pool: &PgPool, arguments: &[&str]) -> Result<String, String>
     list(pool).await.map_err(|e| e.to_string())
 }
 
-async fn add(pool: &PgPool, version: &str, url: &str, signature: &str) -> Result<(), String> {
+async fn add(
+    pool: &PgPool,
+    version: &str,
+    url: &str,
+    signature: &str,
+    held: bool,
+) -> Result<(), String> {
     Version::parse(version).map_err(|e| format!("{version} is not a version: {e}"))?;
     // The app refuses the update when they differ, so it is better to know here.
     if signed_version(signature).as_deref() != Some(version) {
         return Err(format!("the signature is not of version {version}"));
     }
     sqlx::query(
-        "INSERT INTO app_releases (version, url, signature) VALUES ($1, $2, $3)
-         ON CONFLICT (version) DO UPDATE SET url = $2, signature = $3",
+        "INSERT INTO app_releases (version, url, signature, held) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (version) DO UPDATE
+         SET url = $2, signature = $3, held = app_releases.held OR $4",
     )
     .bind(version)
     .bind(url)
     .bind(signature)
+    .bind(held)
     .execute(pool)
     .await
     .map(drop)

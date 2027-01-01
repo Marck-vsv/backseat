@@ -79,6 +79,22 @@ async fn holds_a_bad_version_while_running(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "backseat_api::MIGRATIONS")]
+async fn a_version_added_on_hold_waits_for_resume(pool: PgPool) {
+    let address = start(pool.clone()).await;
+    add(&pool, "0.1.1").await;
+    let signature = signature("0.1.2");
+    let on_hold = ["add", "--hold", "0.1.2", "https://example.com", &signature];
+    let list = releases::manage(&pool, &on_hold).await.unwrap();
+    assert!(list.contains("0.1.2\theld"), "{list}");
+    assert_eq!(offered(address, "0.1.0").await.as_deref(), Some("0.1.1"));
+    releases::manage(&pool, &["resume", "0.1.2"]).await.unwrap();
+    assert_eq!(offered(address, "0.1.0").await.as_deref(), Some("0.1.2"));
+    // Whoever can only add on hold cannot change a version that is being offered.
+    releases::manage(&pool, &on_hold).await.unwrap();
+    assert_eq!(offered(address, "0.1.0").await.as_deref(), Some("0.1.1"));
+}
+
+#[sqlx::test(migrator = "backseat_api::MIGRATIONS")]
 async fn downloads_the_newest_version_that_is_not_held(pool: PgPool) {
     let address = start(pool.clone()).await;
     let client = reqwest::Client::builder()
