@@ -40,7 +40,7 @@ jobs:
         if: steps.release.outputs.start
         run: |
           [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$TAG is not a version like v0.1.6"; exit 1; }
-          commit=$(gh api "$REPO/commits/tags/$TAG" --jq .sha)
+          commit=$(gh api "$REPO/commits/refs/tags/$TAG" --jq .sha)
           status=$(gh api "$REPO/compare/main...$commit" --jq .status)
           [[ $status == identical || $status == behind ]] || { echo "::error::$TAG is not on main"; exit 1; }
           echo "COMMIT=$commit" >> "$GITHUB_ENV"
