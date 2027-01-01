@@ -1,40 +1,38 @@
 import { useEffect, useRef } from "react";
 
-import { takeScreenshot } from "./engine.ts";
+import { type Picture, takeScreenshot } from "./engine.ts";
 
 const WIDTH = 16;
 const HEIGHT = 9;
 
 interface ScreenPictureProps {
-  screen: string;
-  width: number;
-  height: number;
+  picture: Picture;
   /** Pixels across. */
   detail: number;
   /** Milliseconds between pictures. */
   every: number;
   /** Takes only one picture. */
-  frozen?: boolean;
+  frozen?: boolean | undefined;
 }
 
-/** What a monitor shows now, inside 16:9 like everyone will see it. */
-export function ScreenPicture({ screen, width, height, detail, every, frozen }: ScreenPictureProps) {
+/** What a screen or a window shows now, inside 16:9 like everyone will see it. */
+export function ScreenPicture({ picture, detail, every, frozen }: ScreenPictureProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const wanted = JSON.stringify(picture);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
-    const scale = Math.min(detail / width, (detail * HEIGHT) / WIDTH / height);
-    const [across, down] = [Math.round(width * scale), Math.round(height * scale)];
+    const source: Picture = JSON.parse(wanted);
     const take = async () => {
       // Nobody sees it behind the game, which needs the graphics card more.
       if (document.hasFocus()) {
-        const picture = await takeScreenshot(screen, across, down).catch(() => undefined);
+        // A minimized window gives none, and keeps the last one.
+        const image = await takeScreenshot(source, detail, (detail * HEIGHT) / WIDTH)
+          .then(createImageBitmap)
+          .catch(() => undefined);
         const target = canvas.current;
         if (stopped) return;
-        if (picture && target) {
-          const [left, top] = [(target.width - across) / 2, (target.height - down) / 2];
-          target.getContext("2d")?.putImageData(picture, left, top);
-        }
+        if (image && target) draw(image, target);
       }
       if (!frozen) timer = setTimeout(take, every);
     };
@@ -43,7 +41,7 @@ export function ScreenPicture({ screen, width, height, detail, every, frozen }: 
       stopped = true;
       clearTimeout(timer);
     };
-  }, [screen, width, height, detail, every, frozen]);
+  }, [wanted, detail, every, frozen]);
   return (
     <canvas
       ref={canvas}
@@ -53,4 +51,13 @@ export function ScreenPicture({ screen, width, height, detail, every, frozen }: 
       aria-hidden="true"
     />
   );
+}
+
+function draw(image: ImageBitmap, target: HTMLCanvasElement) {
+  const scale = Math.min(target.width / image.width, target.height / image.height);
+  const [across, down] = [Math.round(image.width * scale), Math.round(image.height * scale)];
+  const context = target.getContext("2d");
+  context?.clearRect(0, 0, target.width, target.height);
+  context?.drawImage(image, (target.width - across) / 2, (target.height - down) / 2, across, down);
+  image.close();
 }

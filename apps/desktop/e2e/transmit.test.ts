@@ -218,8 +218,6 @@ test("creates a room and transmits the screen with sound", async () => {
   await app.getByText("Na sala (2)").waitFor();
 
   await button(app, "Transmitir tela").click();
-  await app.waitForTimeout(1500);
-  await app.screenshot({ path: `${shots}app-picker.png` });
   const standard = button(app, "1080p a 30 fps até 4 Mbps");
   assert.equal(await standard.getAttribute("aria-pressed"), "true");
   await button(app, "1080p a 60 fps até 6 Mbps").click();
@@ -304,20 +302,120 @@ test("pauses by the button and by the shortcut, and goes on while minimized", as
   await keepsMoving(friend);
 });
 
-test("shows a single window, and says when it is minimized or closed", async () => {
+/** A window of our own, which draws like a game. It belongs to a program without sound. */
+async function openWindow() {
   const size = ["--largura", "1280", "--altura", "720"];
   game = spawn(path("target/release/video-probe.exe"), ["palco", ...size]);
-  const [handle, pid] = await new Promise<number[]>((resolve, reject) => {
-    game?.stdout?.once("data", (chunk: Buffer) => resolve(String(chunk).trim().split(" ").map(Number)));
+  await new Promise<void>((resolve, reject) => {
+    game?.stdout?.once("data", () => resolve());
     game?.once("exit", () => reject(new Error("the test window did not open")));
   });
+}
+
+/** Picks what `name` says, with the sound that it comes with or another one. */
+async function change(name: string, sound?: string) {
+  await button(app, "Trocar fonte").click();
+  await button(app, name).click();
+  if (sound) await button(app, sound).click();
+  else assert.equal(await button(app, "Só a janela").getAttribute("aria-pressed"), "true");
+  await button(app, "Trocar agora").click();
+  await app.getByRole("dialog").waitFor({ state: "detached" });
+}
+
+interface Watched {
+  /** Longest time without a new image, in ms. */
+  longest: number;
+  /** Time with nothing in the picture, in ms. */
+  blank: number;
+  stop(): void;
+}
+
+/** What the friend sees while `run` happens. */
+async function watchClosely(page: Page, run: () => Promise<void>) {
+  const watched = await page.evaluateHandle(() => {
+    const video = document.querySelector("video")!;
+    const seen: Watched = { longest: 0, blank: 0, stop: () => (stopped = true) };
+    let stopped = false;
+    let [image, look] = [performance.now(), performance.now()];
+    const onImage = () => {
+      const now = performance.now();
+      seen.longest = Math.max(seen.longest, now - image);
+      image = now;
+      if (!stopped) video.requestVideoFrameCallback(onImage);
+    };
+    const onLook = () => {
+      const now = performance.now();
+      if (!video.isConnected || video.readyState < 2) seen.blank += now - look;
+      look = now;
+      if (!stopped) requestAnimationFrame(onLook);
+    };
+    video.requestVideoFrameCallback(onImage);
+    requestAnimationFrame(onLook);
+    return seen;
+  });
+  await run();
+  return watched.evaluate((seen) => {
+    seen.stop();
+    return { longest: Math.round(seen.longest), blank: Math.round(seen.blank) };
+  });
+}
+
+test("changes picture and sound five times without the friend noticing", async () => {
+  await openWindow();
+  await withTone(async () => {
+    const turns: [string, string | undefined, string, boolean][] = [
+      ["video-probe", undefined, "Janela", false],
+      ["Tela 1", "Tudo", "Tela 1", true],
+      ["video-probe", "Tudo", "Janela", true],
+      ["Tela 1", "Sem som", "Tela 1", false],
+      ["video-probe", undefined, "Janela", false],
+    ];
+    const all = [];
+    for (const [name, sound, shown, isHeard] of turns) {
+      const seen = await watchClosely(friend, async () => {
+        await change(name, sound);
+        await friend.getByText(`${shown}, 1080p a 60 fps`).waitFor();
+        // Until after the old source is gone.
+        await friend.waitForTimeout(1800);
+      });
+      const heard = sound === "Sem som" ? -200 : await level(friend, 660);
+      all.push({ name, ...seen, heard: Math.round(heard) });
+      assert.equal(heard > -90, isHeard, JSON.stringify(all));
+    }
+    // Before the two sources overlapped, it was about 330 and 120. One image at 60 fps takes 17.
+    for (const { longest, blank } of all) assert.ok(longest < 200 && blank < 50, JSON.stringify(all));
+  });
+  await app.getByText("video-probe, 1080p a 60 fps, som de video-probe").waitFor();
+
+  await button(app, "Trocar fonte").click();
+  const pressed = app.locator("button[aria-pressed=true]");
+  await pressed.filter({ hasText: "video-probe" }).waitFor();
+  await pressed.filter({ hasText: "Só a janela" }).waitFor();
+  await app.bringToFront();
+  // The big picture and the small one.
+  for (const canvas of [app.locator(".picker-preview canvas"), pressed.locator("canvas")]) {
+    const isRed = () =>
+      canvas.evaluate((canvas: HTMLCanvasElement) => {
+        const [red = 0, green = 0, blue = 0] = canvas.getContext("2d")!.getImageData(12, 7, 1, 1).data;
+        return !document.hasFocus() || (red > 150 && green < 60 && blue < 60);
+      });
+    for (const limit = Date.now() + 8000; !(await isRed()); await app.waitForTimeout(200)) {
+      assert.ok(Date.now() < limit, "the picture of the window did not show up");
+    }
+  }
+
+  // Out of sight, it is still there to be chosen, and opens again.
+  game?.stdin?.write("minimizar\n");
+  await app.getByText("Está minimizada. Ela abre quando você começar.").waitFor();
+  await button(app, "Trocar agora").click();
+  await app.getByRole("dialog").waitFor({ state: "detached" });
+  await app.getByText("Você está transmitindo").waitFor();
+  await friend.getByText("Duda minimizou ou fechou a janela.").waitFor({ state: "detached" });
+  await keepsMoving(friend);
+});
+
+test("shows a single window, and says when it is minimized or closed", async () => {
   const tell = (command: string) => game?.stdin?.write(`${command}\n`);
-  // The picker does not list windows yet.
-  const source = { handle, pid, quality: "1080p60", sound: { mode: "none" } };
-  await app.evaluate((source) => {
-    const tauri = (window as unknown as { __TAURI_INTERNALS__: { invoke: Function } }).__TAURI_INTERNALS__;
-    return tauri.invoke("change_source", { source });
-  }, source);
   const corners = () =>
     friend.locator("video").evaluate((video: HTMLVideoElement) => {
       const canvas = new OffscreenCanvas(100, 100);

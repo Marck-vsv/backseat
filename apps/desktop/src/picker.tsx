@@ -1,16 +1,19 @@
 import type { Locale } from "@backseat/i18n";
 import { StopIcon, useI18n } from "@backseat/ui";
-import { useEffect, useId, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import {
   failureText,
   type Failure,
   listScreens,
+  listWindows,
+  type Picture,
   type Quality,
-  type Screen,
+  restoreWindow,
   type Sound,
   type Source,
   toFailure,
+  type Window,
 } from "./engine.ts";
 import { Overlay } from "./modal.tsx";
 import { ScreenPicture } from "./screen-picture.tsx";
@@ -22,23 +25,33 @@ export const QUALITIES: Record<Quality, { height: number; frameRate: number; rat
   "1080p60": { height: 1080, frameRate: 60, rate: 6 },
 };
 const REFRESH = 1000;
+/** There can be many of them, and each picture is a capture of its own. */
+const REFRESH_WINDOWS = 3000;
+const COLUMNS = 5;
+
+const isSame = (one: Window, other: { handle: number; pid: number }) =>
+  one.handle === other.handle && one.pid === other.pid;
 
 interface PickerProps {
   locale: Locale;
   /** What was chosen last time, except for the sound, which is always a new choice. */
-  last: Omit<Source, "sound"> | undefined;
+  last: Source | undefined;
   changing: boolean;
   /** Rejects with a `Failure`. */
-  onStart(source: Source, screen: Screen): Promise<void>;
+  onStart(source: Source): Promise<void>;
   onClose(): void;
 }
 
 export function Picker({ locale, last, changing, onStart, onClose }: PickerProps) {
   const { t } = useI18n();
   const id = useId();
-  const [screens, setScreens] = useState<Screen[]>([]);
-
-  const [chosen, setChosen] = useState(last?.screen);
+  const [screens, setScreens] = useState<string[]>([]);
+  const [windows, setWindows] = useState<Window[]>([]);
+  const [chosen, setChosen] = useState(last && "screen" in last ? last.screen : undefined);
+  /** Instead of a screen. */
+  const [window, setWindow] = useState<Window>();
+  /** To look for once, because it may be gone. */
+  const before = useRef(last && "handle" in last ? last : undefined);
   const [sound, setSound] = useState<Sound>();
   const [quality, setQuality] = useState<Quality>(last?.quality ?? "1080p30");
   const [starting, setStarting] = useState(false);
@@ -47,23 +60,52 @@ export function Picker({ locale, last, changing, onStart, onClose }: PickerProps
   useEffect(() => {
     const refresh = () => {
       listScreens().then(setScreens, () => setFailure("internal"));
-
+      listWindows().then((found) => {
+        setWindows(found);
+        setWindow((window) => window && (found.find((other) => isSame(other, window)) ?? window));
+        const { current } = before;
+        const again = current && found.find((window) => isSame(window, current));
+        before.current = undefined;
+        if (again) pickWindow(again);
+      }, () => setWindows([]));
     };
     refresh();
     const timer = setInterval(refresh, 2 * REFRESH);
     return () => clearInterval(timer);
   }, []);
 
-  const at = Math.max(0, screens.findIndex((screen) => screen.id === chosen));
-  const current = screens[at];
+  const pickScreen = (screen: string) => {
+    before.current = undefined;
+    setChosen(screen);
+    if (window) setSound(undefined);
+    setWindow(undefined);
+  };
+  const pickWindow = (next: Window) => {
+    before.current = undefined;
+    if (window && isSame(window, next)) return;
+    setWindow(next);
+    setSound({ mode: "window" });
+  };
+  const at = Math.max(0, screens.indexOf(chosen ?? ""));
+  const screen = screens[at];
   const nameOf = (index: number) => t("source_screen_number", { number: index + 1 });
+  const current: Picture | undefined =
+    window ?? (screen === undefined ? undefined : { screen, number: at + 1 });
+  // It can close while this is open, and only says so when it is time to start.
+  const isGone = !!window && !windows.some((other) => isSame(other, window));
+  // From front to back they would change places all the time.
+  const listed = [...windows, ...(isGone ? [window] : [])].sort(
+    (one, other) => one.name.localeCompare(other.name, locale) || one.handle - other.handle,
+  );
+  const across = listed.length ? Math.min(screens.length, 3) || 1 : COLUMNS;
 
   const start = async () => {
     if (!current || !isComplete(sound)) return;
     setStarting(true);
     setFailure(undefined);
     try {
-      await onStart({ screen: current.id, number: at + 1, quality, sound }, current);
+      if (window) await restoreWindow(window);
+      await onStart({ ...toPicture(current), quality, sound });
     } catch (error) {
       setFailure(toFailure(error));
       setStarting(false);
@@ -82,34 +124,74 @@ export function Picker({ locale, last, changing, onStart, onClose }: PickerProps
         <div className="picker-choices">
           <section className="picker-see" aria-label={t("picker_see")}>
             <div className="picker-preview">
-              {current && <ScreenPicture key={current.id} {...toPicture(current)} detail={960} />}
+              {window?.minimized ? (
+                <div className="picker-minimized">{t("picker_minimized_text")}</div>
+              ) : (
+                current && (
+                  <ScreenPicture
+                    key={window ? window.handle : screen}
+                    picture={toPicture(current)}
+                    detail={960}
+                    every={REFRESH}
+                    frozen={window?.flashes}
+                  />
+                )
+              )}
               <div className="picker-seeing" role="status">
-                {t("picker_seeing")} <strong>{current && nameOf(at)}</strong>
+                {t("picker_seeing")} <strong>{window ? window.name : screen && nameOf(at)}</strong>
               </div>
             </div>
-            <div role="group" aria-label={t("picker_screens")}>
-              <div className="picker-group" aria-hidden="true">
-                {t("picker_screens")}
-              </div>
-              <div className="picker-screens">
+            <div className="picker-sources">
+              <Group name={t("picker_screens")} columns={across}>
                 {screens.map((screen, index) => (
                   <button
-                    key={screen.id}
+                    key={screen}
                     type="button"
                     aria-label={nameOf(index)}
-                    aria-pressed={index === at}
-                    onClick={() => setChosen(screen.id)}
+                    aria-pressed={!window && index === at}
+                    onClick={() => pickScreen(screen)}
                   >
-                    <ScreenPicture {...toPicture(screen)} detail={240} />
+                    <ScreenPicture
+                      picture={{ screen, number: index + 1 }}
+                      detail={240}
+                      every={REFRESH}
+                    />
                     <span>{nameOf(index)}</span>
                   </button>
                 ))}
-              </div>
+              </Group>
+              {listed.length > 0 && (
+                <Group name={t("picker_windows")} columns={COLUMNS - across}>
+                  {listed.map((one) => (
+                    <button
+                      key={`${one.handle} ${one.pid}`}
+                      type="button"
+                      aria-label={one.name}
+                      title={one.title}
+                      aria-pressed={!!window && isSame(one, window)}
+                      onClick={() => pickWindow(one)}
+                    >
+                      {one.minimized ? (
+                        <div className="picker-minimized">{t("picker_minimized")}</div>
+                      ) : (
+                        <ScreenPicture
+                          picture={toPicture(one)}
+                          detail={240}
+                          every={REFRESH_WINDOWS}
+                          frozen={one.flashes}
+                        />
+                      )}
+                      <span>{one.name}</span>
+                    </button>
+                  ))}
+                </Group>
+              )}
             </div>
           </section>
           <SoundPanel
             locale={locale}
             sound={sound}
+            window={window}
             failure={failure && t(failureText(failure))}
             onChange={setSound}
           />
@@ -142,4 +224,22 @@ export function Picker({ locale, last, changing, onStart, onClose }: PickerProps
   );
 }
 
-const toPicture = ({ id, width, height }: Screen) => ({ screen: id, width, height, every: REFRESH });
+interface GroupProps {
+  name: string;
+  columns: number;
+  children: ReactNode;
+}
+
+function Group({ name, columns, children }: GroupProps) {
+  return (
+    <div role="group" aria-label={name} style={{ "--columns": columns } as CSSProperties}>
+      <div className="picker-group" aria-hidden="true">
+        {name}
+      </div>
+      <div className="picker-tiles">{children}</div>
+    </div>
+  );
+}
+
+const toPicture = (source: Picture): Picture =>
+  "screen" in source ? source : { handle: source.handle, pid: source.pid, name: source.name };

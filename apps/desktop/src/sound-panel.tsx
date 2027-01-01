@@ -2,7 +2,7 @@ import type { Locale } from "@backseat/i18n";
 import { LockIcon, useI18n } from "@backseat/ui";
 import { useEffect, useRef, useState } from "react";
 
-import { listBrowsersWithDiscord, listPrograms, type Program, type Sound } from "./engine.ts";
+import { listBrowsersWithDiscord, listPrograms, type Program, type Sound, type Window } from "./engine.ts";
 
 /** Often enough to catch speech and the pauses in it. */
 const LISTEN_EVERY = 500;
@@ -64,11 +64,13 @@ function useBrowsersWithDiscord(): string[] {
 interface SoundPanelProps {
   locale: Locale;
   sound: Sound | undefined;
+  /** The one in the picture. Absent for a whole screen. */
+  window: Window | undefined;
   failure: string | undefined;
   onChange(sound: Sound): void;
 }
 
-export function SoundPanel({ locale, sound, failure, onChange }: SoundPanelProps) {
+export function SoundPanel({ locale, sound, window, failure, onChange }: SoundPanelProps) {
   const { t } = useI18n();
   // Kept while another option is tried.
   const [without, setWithout] = useState<string[]>([]);
@@ -76,10 +78,10 @@ export function SoundPanel({ locale, sound, failure, onChange }: SoundPanelProps
   const withDiscord = useBrowsersWithDiscord();
 
   const isAll = sound?.mode === "all";
+  const single =
+    sound?.mode === "window" ? window?.program : sound?.mode === "program" ? sound.program : undefined;
   const isIn = ({ id, blocked }: Program) =>
-    isAll
-      ? !without.includes(id) && !blocked
-      : sound?.mode === "program" && sound.program === id;
+    isAll ? !without.includes(id) && !blocked : single === id;
   const only = ({ id, name }: Program) => onChange({ mode: "program", program: id, name });
   const toggle = (program: Program) => {
     if (!isAll) return only(program);
@@ -96,6 +98,15 @@ export function SoundPanel({ locale, sound, failure, onChange }: SoundPanelProps
       on: isAll,
       take: () => onChange({ mode: "all", without }),
     },
+    ...(window
+      ? [
+          {
+            name: t("picker_sound_window"),
+            on: sound?.mode === "window",
+            take: () => onChange({ mode: "window" }),
+          },
+        ]
+      : []),
     {
       name: t("picker_sound_program"),
       on: sound?.mode === "program",
@@ -113,7 +124,9 @@ export function SoundPanel({ locale, sound, failure, onChange }: SoundPanelProps
   ];
 
   const inside = programs.filter(isIn);
-  const risky = inside.find(({ id }) => withDiscord.includes(id));
+  // A window that never played anything is not in the list.
+  const own = sound?.mode === "window" && window && { id: window.program, name: window.name };
+  const risky = [...inside, ...(own ? [own] : [])].find(({ id }) => withDiscord.includes(id));
   const others = programs.filter(({ id, kind }) => kind !== "browser" && !withDiscord.includes(id));
   const safe =
     others.find(({ kind, playing }) => kind === "game" && playing) ??
@@ -125,6 +138,7 @@ export function SoundPanel({ locale, sound, failure, onChange }: SoundPanelProps
     if (!sound) return t("picker_choose");
     if (sound.mode === "none") return t("picker_none");
     if (risky) return t("picker_discord", { program: risky.name });
+    if (sound.mode === "window") return t("picker_program", { program: window?.name ?? "" });
     if (sound.mode === "program") {
       if (!sound.program) return t("picker_program_missing");
       return t("picker_program", { program: sound.name });

@@ -1,7 +1,11 @@
+use std::sync::{Mutex, PoisonError};
+
 use backseat_capture::screen::encoder::Settings;
-use backseat_capture::screen::gpu::{self, Monitor, Size};
+use backseat_capture::screen::gpu::{self, Gpu, Monitor, Size};
+use backseat_capture::screen::snapshot;
 use backseat_capture::screen::source::Target;
 use backseat_capture::screen::window::WindowId;
+use backseat_capture::sound::init_com;
 use backseat_capture::sound::selection::Rules;
 use serde::Deserialize;
 
@@ -70,7 +74,35 @@ pub enum Found {
     Window(WindowId),
 }
 
+/// Opening the card again for each small picture would take longer than the picture.
+static CARD: Mutex<Option<Gpu>> = Mutex::new(None);
+
 impl Picture {
+    /// What it shows now, to choose by.
+    pub fn take(&self, limit: Size) -> Result<(Size, Vec<u8>), Failure> {
+        let id = match self.find()? {
+            Found::Screen(monitor) => {
+                let size = monitor.size.within(limit);
+                return Ok((size, snapshot::take(&monitor, size)?));
+            }
+            Found::Window(id) => id,
+        };
+        init_com()?;
+        let mut card = CARD.lock().unwrap_or_else(PoisonError::into_inner);
+        let gpu = match card.take().filter(|gpu| gpu.check().is_ok()) {
+            Some(gpu) => gpu,
+            None => {
+                let own = id.monitor()?.and_then(|monitor| monitor.adapter);
+                let mut adapters = gpu::adapters()?;
+                let at = adapters.iter().position(|a| Some(a.luid) == own);
+                Gpu::new(&adapters.swap_remove(at.unwrap_or(0)))?
+            }
+        };
+        let picture = snapshot::take_window(card.insert(gpu), id, limit)?;
+        // Nothing comes from a minimized one.
+        picture.ok_or(Failure::WindowLost)
+    }
+
     pub fn find(&self) -> Result<Found, Failure> {
         match self {
             Self::Screen { screen, .. } => monitor(screen).map(Found::Screen),

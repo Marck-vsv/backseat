@@ -13,7 +13,8 @@ use std::sync::{Mutex, MutexGuard};
 
 use backseat_api_types::Person;
 use backseat_capture::screen::gpu::{self, Size};
-use backseat_capture::screen::snapshot;
+use backseat_capture::screen::source::draws_border;
+use backseat_capture::screen::window::{self, WindowId};
 use backseat_capture::sound::programs::Kind;
 use backseat_capture::sound::selection::Rules;
 use backseat_capture::sound::{browser_tabs, init_com, programs};
@@ -30,7 +31,7 @@ use windows::Win32::System::Threading::{
     PROCESS_POWER_THROTTLING_STATE, ProcessPowerThrottling, SetProcessInformation,
 };
 
-use source::Source;
+use source::{Picture, Source};
 use transmission::{Event, Place, Transmission};
 
 /// On laptops with two cards, the NVIDIA driver only gives the encoder to programs that
@@ -82,21 +83,45 @@ impl Current {
     }
 }
 
+/// One that can be transmitted now.
 #[derive(Serialize)]
-struct Screen {
-    id: String,
-    width: u32,
-    height: u32,
+struct Window {
+    handle: isize,
+    pid: u32,
+    name: String,
+    title: String,
+    /// Executable, as the sound takes it.
+    program: String,
+    /// There is no picture of it until it opens again.
+    minimized: bool,
+    /// Each picture makes Windows draw a border around it for a moment.
+    flashes: bool,
 }
 
 #[tauri::command]
-fn screens() -> Result<Vec<Screen>, Failure> {
-    let monitors = gpu::monitors()?.into_iter().map(|monitor| Screen {
-        id: monitor.name,
-        width: monitor.size.width,
-        height: monitor.size.height,
-    });
-    Ok(monitors.collect())
+fn screens() -> Result<Vec<String>, Failure> {
+    let monitors = gpu::monitors()?.into_iter();
+    Ok(monitors.map(|monitor| monitor.name).collect())
+}
+
+#[tauri::command]
+async fn windows() -> Result<Vec<Window>, Failure> {
+    blocking(|| {
+        init_com()?;
+        let flashes = draws_border();
+        let found = window::list(&Rules::new(std::process::id()))?;
+        let windows = found.into_iter().map(|window| Window {
+            handle: window.id.handle,
+            pid: window.id.pid,
+            name: window.program,
+            title: window.title,
+            program: window.executable,
+            minimized: window.is_minimized,
+            flashes,
+        });
+        Ok(windows.collect())
+    })
+    .await
 }
 
 async fn blocking<T: Send + 'static>(
@@ -105,15 +130,32 @@ async fn blocking<T: Send + 'static>(
     spawn_blocking(run).await.unwrap_or(Err(Failure::Internal))
 }
 
-/// RGBA pixels, without a header.
+/// Opens it again if it is minimized.
 #[tauri::command]
-async fn screenshot(screen: String, width: u32, height: u32) -> Result<Response, Failure> {
-    let size = Size {
+async fn restore_window(handle: isize, pid: u32) -> Result<(), Failure> {
+    blocking(move || {
+        WindowId { handle, pid }.restore();
+        Ok(())
+    })
+    .await
+}
+
+/// Width, height and RGBA pixels. It fits in the size that was asked for.
+#[tauri::command]
+async fn screenshot(picture: Picture, width: u32, height: u32) -> Result<Response, Failure> {
+    let limit = Size {
         width: width.clamp(1, 1920),
         height: height.clamp(1, 1920),
     };
-    let take = move || Ok(snapshot::take(&source::monitor(&screen)?, size)?);
-    blocking(take).await.map(Response::new)
+    blocking(move || {
+        let (size, pixels) = picture.take(limit)?;
+        let mut answer = Vec::with_capacity(8 + pixels.len());
+        answer.extend(size.width.to_le_bytes());
+        answer.extend(size.height.to_le_bytes());
+        answer.extend(pixels);
+        Ok(Response::new(answer))
+    })
+    .await
 }
 
 #[derive(Serialize)]
@@ -300,6 +342,8 @@ fn main() {
         .manage(update::Downloaded::default())
         .invoke_handler(tauri::generate_handler![
             screens,
+            windows,
+            restore_window,
             screenshot,
             list_programs,
             browsers_with_discord,

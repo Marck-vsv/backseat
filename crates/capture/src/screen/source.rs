@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
+use windows::Foundation::Metadata::ApiInformation;
 use windows::Foundation::{TimeSpan, TypedEventHandler};
 use windows::Graphics::Capture::{
     Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession,
@@ -16,7 +17,7 @@ use windows::Win32::System::WinRT::Direct3D11::{
     CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess,
 };
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
-use windows::core::{Interface, Result, factory};
+use windows::core::{Interface, Result, factory, h};
 
 use super::gpu::{Gpu, Monitor, Size};
 use super::window::WindowId;
@@ -43,6 +44,15 @@ impl From<Size> for SizeInt32 {
             Height: size.height as i32,
         }
     }
+}
+
+/// Windows 10 draws a yellow border around what is captured.
+pub fn draws_border() -> bool {
+    !ApiInformation::IsPropertyPresent(
+        h!("Windows.Graphics.Capture.GraphicsCaptureSession"),
+        h!("IsBorderRequired"),
+    )
+    .unwrap_or_default()
 }
 
 pub struct ScreenCapture {

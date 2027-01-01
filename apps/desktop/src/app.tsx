@@ -5,7 +5,8 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { engine, failureText, type Screen, type Source } from "./engine.ts";
+import type { Translate } from "@backseat/i18n";
+import { engine, failureText, type Source } from "./engine.ts";
 import { enter } from "./enter.ts";
 import { Home } from "./home.tsx";
 import { Invite } from "./invite.tsx";
@@ -46,7 +47,7 @@ export function App({ preferences, onPreferences }: AppProps) {
   const [link, setLink] = useState("");
   const [dialog, setDialog] = useState<"picker" | "invite" | "settings">();
   const [toast, setToast] = useState<{ text: string }>();
-  const [last, setLast] = useState<{ source: Source; screen: Screen }>();
+  const [last, setLast] = useState<Source>();
   const transmission = stay?.transmission;
   const live = useSyncExternalStore(
     transmission?.subscribe ?? nothing,
@@ -152,14 +153,12 @@ export function App({ preferences, onPreferences }: AppProps) {
     notify(t("room_copied"));
   };
   const host: RoomHost = {
-    own: live && toOwn(live),
+    own: live && toOwn(live, t),
     preview: (large) =>
       last && (
         <ScreenPicture
-          key={last.screen.id}
-          screen={last.screen.id}
-          width={last.screen.width}
-          height={last.screen.height}
+          key={"screen" in last ? last.screen : last.handle}
+          picture={last}
           frozen={!!live?.paused}
           {...(large ? PREVIEW.large : PREVIEW.small)}
         />
@@ -214,12 +213,12 @@ export function App({ preferences, onPreferences }: AppProps) {
       {dialog === "picker" && transmission && (
         <Picker
           locale={preferences.locale}
-          last={last?.source}
+          last={last}
           changing={!!live}
           onClose={closeDialog}
-          onStart={async (source, screen) => {
+          onStart={async (source) => {
             await transmission.start(source);
-            setLast({ source, screen });
+            setLast(source);
             closeDialog();
           }}
         />
@@ -248,9 +247,16 @@ export function App({ preferences, onPreferences }: AppProps) {
   );
 }
 
-function toOwn({ source, paused, away, before, since }: Live): RoomHost["own"] {
+function toOwn({ source, paused, away, before, since }: Live, t: Translate): RoomHost["own"] {
   const { height, frameRate } = QUALITIES[source.quality];
   const elapsed = () => (paused ? before : before + Date.now() - since);
-  const sound = source.sound.mode === "program" ? { program: source.sound.name } : source.sound.mode;
-  return { screen: source.number, height, frameRate, sound, paused, away, elapsed };
+  const name = "screen" in source ? t("source_screen_number", { number: source.number }) : source.name;
+  const { sound: chosen } = source;
+  const sound =
+    chosen.mode === "window"
+      ? { program: name }
+      : chosen.mode === "program"
+        ? { program: chosen.name }
+        : chosen.mode;
+  return { source: name, height, frameRate, sound, paused, away, elapsed };
 }

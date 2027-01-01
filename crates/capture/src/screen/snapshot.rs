@@ -14,8 +14,8 @@ use super::gpu::{Gpu, Monitor, Size};
 use super::source::{ScreenCapture, Target};
 use super::window::WindowId;
 
-/// A window that has an image gives it well before this.
-const WINDOW_TIMEOUT: Duration = Duration::from_millis(300);
+/// A window that has an image gives it well before this. A sleeping NVIDIA card took 0.22 s.
+const WINDOW_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// RGBA, from the top down, with the proportion of the window inside `limit`. It comes from a
 /// real capture, so it shows what friends would see, also for games. `None` if nothing came.
@@ -33,17 +33,12 @@ pub fn take_window(gpu: &Gpu, window: WindowId, limit: Size) -> Result<Option<(S
 
 /// The card halves the image until it is almost small enough, so little memory is read back.
 fn shrink(gpu: &Gpu, image: &ID3D11Texture2D, size: Size, limit: Size) -> Result<(Size, Vec<u8>)> {
-    let scale = f64::min(
-        limit.width as f64 / size.width as f64,
-        limit.height as f64 / size.height as f64,
-    )
-    .min(1.0);
-    let scaled = |length: u32| ((length as f64 * scale).round() as u32).max(1);
-    let target = Size {
-        width: scaled(size.width),
-        height: scaled(size.height),
-    };
-    let level = (1.0 / scale).log2().floor() as u32;
+    let target = size.within(limit);
+    let smaller = f64::min(
+        size.width as f64 / target.width as f64,
+        size.height as f64 / target.height as f64,
+    );
+    let level = smaller.log2().floor() as u32;
     let half = |length: u32| (length >> level).max(1);
     let small = Size {
         width: half(size.width),

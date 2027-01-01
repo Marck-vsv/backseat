@@ -1,5 +1,7 @@
 //! Windows that can be transmitted, and how they are doing.
 
+use std::time::{Duration, Instant};
+
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{
     DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWINDOWATTRIBUTE, DwmGetWindowAttribute,
@@ -13,6 +15,7 @@ use crate::sound::process_tree::{Pid, Process, ProcessTree};
 use crate::sound::selection::{Rules, stays_out};
 use crate::sound::{processes, programs};
 
+const RESTORE: Duration = Duration::from_secs(1);
 const STORE_FRAME: &str = "applicationframehost.exe";
 
 /// Windows reuses handles. The process tells if it is still the window that was chosen.
@@ -28,7 +31,10 @@ pub struct Window {
     pub title: String,
     /// The program, by the name people know.
     pub program: String,
+    /// Its executable, as `Rules` takes it.
+    pub executable: String,
     pub size: Size,
+    pub is_minimized: bool,
 }
 
 impl WindowId {
@@ -45,6 +51,21 @@ impl WindowId {
     pub fn is_hidden(self) -> bool {
         let window = self.hwnd();
         unsafe { IsIconic(window).as_bool() || !IsWindowVisible(window).as_bool() }
+    }
+
+    /// Opens a minimized one again, and waits a bit for that.
+    pub fn restore(self) {
+        let window = self.hwnd();
+        let is_minimized = || self.exists() && unsafe { IsIconic(window) }.as_bool();
+        if !is_minimized() {
+            return;
+        }
+        // It does not wait for a program that stopped answering.
+        let _ = unsafe { ShowWindowAsync(window, SW_RESTORE) };
+        let start = Instant::now();
+        while is_minimized() && start.elapsed() < RESTORE {
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     /// Executable of the program that it shows, as `Rules` takes it.
@@ -104,8 +125,8 @@ pub(crate) fn all_shown() -> Result<Vec<(HWND, Pid)>> {
         .collect())
 }
 
-/// The ones that the taskbar shows, from front to back. Minimized ones have no image, so they
-/// are left out, and so is everything that `rules` keeps out of the sound.
+/// The ones that the taskbar shows, from front to back, minimized ones too. What `rules` keeps
+/// out of the sound is left out.
 pub fn list(rules: &Rules) -> Result<Vec<Window>> {
     let mut shown = all_shown()?;
     shown.retain(|&(window, _)| is_for_people(window));
@@ -124,10 +145,12 @@ pub fn list(rules: &Rules) -> Result<Vec<Window>> {
             },
             title,
             program: programs::name(&tree, program)?,
+            executable: tree.get(program)?.name.to_lowercase(),
             size: Size {
                 width: (area.right - area.left).max(0) as u32,
                 height: (area.bottom - area.top).max(0) as u32,
             },
+            is_minimized: unsafe { IsIconic(window) }.as_bool(),
         })
     });
     Ok(found
@@ -142,11 +165,7 @@ unsafe extern "system" fn collect(window: HWND, found: LPARAM) -> BOOL {
 
 fn is_for_people(window: HWND) -> bool {
     unsafe {
-        if !IsWindowVisible(window).as_bool()
-            || IsIconic(window).as_bool()
-            || window == GetShellWindow()
-            || is_cloaked(window)
-        {
+        if !IsWindowVisible(window).as_bool() || window == GetShellWindow() || is_cloaked(window) {
             return false;
         }
         let style = WINDOW_EX_STYLE(GetWindowLongPtrW(window, GWL_EXSTYLE) as u32);

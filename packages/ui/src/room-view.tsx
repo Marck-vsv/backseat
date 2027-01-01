@@ -22,7 +22,8 @@ const COLORS = ["#A4506C", "#36739B", "#86672F", "#5C6788"];
 
 /** What the person is transmitting. */
 export interface OwnStream {
-  screen: number;
+  /** A screen, or the program of a window. */
+  source: string;
   height: number;
   frameRate: number;
   sound: "all" | "none" | { program: string };
@@ -83,7 +84,9 @@ export function RoomView({ session, code, name, onAgain, host }: RoomViewProps) 
 
   const reconnecting = room.status === "reconnecting";
   const sourceOf = ({ screen }: Stream) =>
-    screen ? t("source_screen_number", { number: screen }) : t("source_screen");
+    screen
+      ? t("source_screen_number", { number: screen })
+      : t(screen === 0 ? "source_window" : "source_screen");
   const nameOf = (id: string) => room.people.find((person) => person.id === id)?.name ?? "";
   const watched = room.streams.filter((stream) => stream.watching);
   const enlarged = watched.find((stream) => stream.personId === chosen);
@@ -99,7 +102,7 @@ export function RoomView({ session, code, name, onAgain, host }: RoomViewProps) 
   const others = room.people.filter((person) => person.id !== room.personId);
   const own = host?.own;
   const alone = !!host && !others.length;
-  const ownSource = own && t("source_screen_number", { number: own.screen });
+  const ownSource = own?.source;
   const idle = tiles.length ? "person_watching" : "person_connected";
   const here = own ? (own.paused ? "own_state_paused" : "own_state_live") : "person_here";
   return (
@@ -296,9 +299,9 @@ export function RoomView({ session, code, name, onAgain, host }: RoomViewProps) 
 
 function OwnBar({ own, host }: { own: OwnStream; host: RoomHost }) {
   const { t } = useI18n();
-  const { screen, height, frameRate, sound, paused, away } = own;
+  const { source, height, frameRate, sound, paused, away } = own;
   const summary = t("own_summary", {
-    source: t("source_screen_number", { number: screen }),
+    source,
     quality: t("quality", { height, frameRate }),
     sound:
       typeof sound === "object"
@@ -339,8 +342,7 @@ interface OwnTileProps {
 
 function OwnTile({ own, enlarged, onResize, onStop, children }: OwnTileProps) {
   const { t } = useI18n();
-  const { screen, height, frameRate, paused } = own;
-  const source = t("source_screen_number", { number: screen });
+  const { source, height, frameRate, paused } = own;
   const sizeLabel = t(enlarged ? "own_reduce" : "own_enlarge");
   return (
     <section className="tile" aria-label={t("own_screen")} data-paused={paused}>

@@ -406,6 +406,18 @@ label.setting {
   background: var(--media);
 }
 
+.picker-minimized {
+  aspect-ratio: 16 / 9;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 4px;
+  background: var(--media);
+  color: #cdc4c1;
+  font-weight: 600;
+  text-align: center;
+}
+
 .picker-preview {
   position: relative;
   border-radius: 16px;
@@ -434,10 +446,23 @@ label.setting {
   font-weight: 600;
 }
 
-.picker-screens {
+.picker-sources {
+  display: flex;
+  gap: 20px;
+
+  > div {
+    flex: var(--columns) 1 0;
+    min-width: 0;
+  }
+}
+
+.picker-tiles {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
   gap: 8px;
+  /* One row, and enough of the next one to show that there is more. */
+  max-height: 130px;
+  overflow-y: auto;
 
   button {
     min-width: 0;
@@ -454,8 +479,13 @@ label.setting {
     }
   }
 
-  canvas {
+  canvas,
+  .picker-minimized {
     border-radius: 8px;
+  }
+
+  .picker-minimized {
+    font-size: 12px;
   }
 
   span {
@@ -514,13 +544,31 @@ label.setting {
 }
 
 /* Four and a half, so that it shows when there are more. */
+/* Drawn by us, because the one of Windows can hide until the mouse is over it. */
+.picker-tiles,
+.programs {
+  &::-webkit-scrollbar {
+    width: 14px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    min-height: 32px;
+    border: 4px solid transparent;
+    border-radius: 7px;
+    background: var(--soft) padding-box;
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background-color: var(--text);
+  }
+}
+
 .programs {
   display: flex;
   flex-direction: column;
   gap: 4px;
   max-height: 248px;
   overflow-y: auto;
-  scrollbar-width: thin;
 
   &:not(:empty) {
     margin-bottom: 4px;

@@ -14,18 +14,30 @@ export type Failure =
 
 export type Quality = "720p60" | "1080p30" | "1080p60";
 
-export interface Source {
+export interface ScreenChoice {
   /** Name that Windows gives to the monitor. */
   screen: string;
   /** The one that people see. */
   number: number;
-  quality: Quality;
-  sound: Sound;
 }
+
+/** Windows gives the same handle to another window later, so the process goes along. */
+export interface WindowChoice {
+  handle: number;
+  pid: number;
+  /** The program, by the name people know. */
+  name: string;
+}
+
+export type Picture = ScreenChoice | WindowChoice;
+
+export type Source = Picture & { quality: Quality; sound: Sound };
 
 /** Programs go by the name of their executable. */
 export type Sound =
   | { mode: "all"; without: string[] }
+  /** Of the program that the window belongs to. */
+  | { mode: "window" }
   | { mode: "program"; program: string; name: string }
   | { mode: "none" };
 
@@ -39,10 +51,15 @@ export interface Program {
   blocked: boolean;
 }
 
-export interface Screen {
-  id: string;
-  width: number;
-  height: number;
+/** One that can be transmitted now. */
+export interface Window extends WindowChoice {
+  title: string;
+  /** Executable, as the sound takes it. */
+  program: string;
+  /** There is no picture of it until it opens again. */
+  minimized: boolean;
+  /** Each picture makes Windows draw a border around it for a moment. */
+  flashes: boolean;
 }
 
 export interface Start {
@@ -82,15 +99,24 @@ export const engine: Engine = {
   stop: () => invoke("stop_transmission"),
 };
 
-export const listScreens = () => invoke<Screen[]>("screens");
+/** By the names that Windows gives them. */
+export const listScreens = () => invoke<string[]>("screens");
+
+export const listWindows = () => invoke<Window[]>("windows");
+
+/** Opens it again if it is minimized. */
+export const restoreWindow = ({ handle, pid }: Window) =>
+  invoke<void>("restore_window", { handle, pid });
 
 export const listPrograms = (without: string[]) => invoke<Program[]>("list_programs", { without });
 
 export const listBrowsersWithDiscord = () => invoke<string[]>("browsers_with_discord");
 
-export async function takeScreenshot(screen: string, width: number, height: number) {
-  const pixels = await invoke<ArrayBuffer>("screenshot", { screen, width, height });
-  return new ImageData(new Uint8ClampedArray(pixels), width, height);
+/** It fits inside this size. */
+export async function takeScreenshot(picture: Picture, width: number, height: number) {
+  const answer = await invoke<ArrayBuffer>("screenshot", { picture, width, height });
+  const [across = 0, down = 0] = new Uint32Array(answer, 0, 2);
+  return new ImageData(new Uint8ClampedArray(answer, 8), across, down);
 }
 
 const FAILURES: readonly string[] = [

@@ -8,6 +8,7 @@ publish = false
 windows-core = "0.101"
 windows = { version = "0.101", features = [
     "Foundation",
+    "Foundation_Metadata",
     "Graphics",
     "Graphics_Capture",
     "Graphics_DirectX_Direct3D11",

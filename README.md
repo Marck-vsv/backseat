@@ -344,7 +344,7 @@ O som é capturado programa por programa, para deixar o Discord e o próprio Bac
 | Modo | O que vai |
 | --- | --- |
 | Tudo | Todos os programas, menos os desligados na lista. Os que abrirem depois entram sozinhos |
-| Só a janela | O programa da janela transmitida. O motor já aceita, e o app passa a oferecer junto com as janelas |
+| Só a janela | O programa da janela transmitida. Só aparece com uma janela escolhida, e já vem marcado |
 | Um programa | Ele e o que ele abriu |
 | Sem som | Nada |
 
@@ -371,9 +371,11 @@ O app captura, codifica na GPU com Media Foundation e entrega pronto ao LiveKit.
 
 #### Uma só janela
 
-O motor já captura uma janela, mas o seletor do app ainda só oferece telas. Para experimentar, em `prototypes/video-probe`: `cargo run --release -- listar` numera as janelas, e `transmitir --janela 3` mostra a terceira numa página deste PC.
+Entram na lista as que aparecem na barra de tarefas, pelo nome do programa. O título fica só na dica do mouse. Discord e Backseat ficam de fora, pela mesma regra do som. O Windows não dá imagem de uma minimizada: ela aparece sem miniatura, e abre sozinha quando a transmissão começa.
 
-Entram na lista as que aparecem na barra de tarefas e não estão minimizadas. Discord e Backseat ficam de fora, pela mesma regra do som.
+Os amigos leem só "Janela", porque o nome da faixa passa pelo servidor. Quem transmite vê o nome do programa.
+
+Sem o app, em `prototypes/video-probe`: `cargo run --release -- listar` numera as janelas, e `transmitir --janela 3` mostra a terceira numa página deste PC.
 
 | Situação | O que acontece |
 | --- | --- |
@@ -386,6 +388,14 @@ Entram na lista as que aparecem na barra de tarefas e não estão minimizadas. D
 O aviso vai como atributo de quem transmite no LiveKit, que o servidor lê. Ele só diz que a janela saiu, nunca qual é.
 
 `cargo run --release -- janelas` confere tudo isso com uma janela própria, e `janelas --tela-cheia` ocupa a tela por uns 40 segundos em cada placa. Não testados: janela que muda de monitor e menus que o programa abre em janelas separadas.
+
+Cada miniatura é uma captura curta: uns 50 ms na Intel e 220 ms na NVIDIA adormecida, com menos de 2% de um núcleo. No Windows 10, que desenha uma borda amarela a cada captura, só a primeira é feita. Isso não foi testado.
+
+#### Trocar de fonte ao vivo
+
+A fonte nova entra antes de a antiga sair, e as duas ficam juntas no ar por 1 s. A página troca de imagem só quando a nova já tem o que mostrar. Sem isso, cada troca congelava a imagem por uns 330 ms, com 120 ms de tela preta. Agora, em 5 trocas seguidas no mesmo PC, o maior intervalo entre quadros foi de 97 ms, com no máximo um quadro vazio. O `e2e:app` reprova se voltar a piorar. Não foi medido pela internet.
+
+Ao trocar para "Sem som", o som antigo para na hora, sem esperar esse 1 s.
 
 #### A bolinha de transmissão
 

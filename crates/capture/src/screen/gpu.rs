@@ -15,6 +15,22 @@ pub struct Size {
     pub height: u32,
 }
 
+impl Size {
+    /// The same proportion inside `limit`, and never larger than it already is.
+    pub fn within(self, limit: Self) -> Self {
+        let scale = f64::min(
+            limit.width as f64 / self.width as f64,
+            limit.height as f64 / self.height as f64,
+        )
+        .min(1.0);
+        let scaled = |length: u32| ((length as f64 * scale).round() as u32).max(1);
+        Self {
+            width: scaled(self.width),
+            height: scaled(self.height),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Adapter {
     pub handle: IDXGIAdapter1,

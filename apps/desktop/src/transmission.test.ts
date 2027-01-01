@@ -43,6 +43,8 @@ class FakeSession {
   }
 }
 
+const nameOf = (source: Source) => ("screen" in source ? source.screen : source.name);
+
 class FakeEngine implements Engine {
   orders: string[] = [];
   starts: Start[] = [];
@@ -50,14 +52,14 @@ class FakeEngine implements Engine {
   refuses: Failure | undefined;
 
   async start(options: Start, onEvent: (event: EngineEvent) => void) {
-    this.orders.push(`start ${options.source.screen}${options.paused ? " paused" : ""}`);
+    this.orders.push(`start ${nameOf(options.source)}${options.paused ? " paused" : ""}`);
     if (this.refuses) throw this.refuses;
     this.starts.push(options);
     this.emit = onEvent;
     return true;
   }
   async change(source: Source) {
-    this.orders.push(`change ${source.screen}`);
+    this.orders.push(`change ${nameOf(source)}`);
     if (this.refuses) throw this.refuses;
   }
   async setPeople(people: Person[], resend: boolean) {
