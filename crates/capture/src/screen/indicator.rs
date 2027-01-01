@@ -17,7 +17,7 @@ const DIAMETER: f32 = 10.0;
 const MARGIN: f32 = 16.0;
 /// Red, like "live" in the rooms.
 const COLOR: [f32; 3] = [229.0, 57.0, 53.0];
-const MAX_OPACITY: f32 = 0.5;
+const MAX_OPACITY: f32 = 0.9;
 const PERIOD: Duration = Duration::from_secs(3);
 /// Slow enough to cost nothing, and still smooth for something this small.
 const STEP: Duration = Duration::from_millis(50);

@@ -108,7 +108,7 @@ pub fn run() -> Result<()> {
     let (least, most) = (seen.iter().min(), seen.iter().max());
     let (least, most) = (*least.unwrap_or(&0), *most.unwrap_or(&0));
     verdict.check(
-        least <= 12 && (60..=130).contains(&most),
+        least <= 12 && (108..=234).contains(&most),
         &format!(
             "sem a proteção, some e aparece: diferença de {least} a {most}, em {} imagens",
             seen.len()
