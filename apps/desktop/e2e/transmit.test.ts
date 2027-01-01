@@ -89,7 +89,7 @@ async function mainWindow(): Promise<Page> {
   page.on("console", (message) => {
     if (message.type() === "error") console.error(`app: ${message.text()}`);
   });
-  await page.getByLabel("Seu nome na sala").waitFor();
+  await page.getByLabel("Seu nome").waitFor();
   return page;
 }
 
@@ -183,7 +183,7 @@ function pressShortcut() {
   execFileSync("powershell", ["-NoProfile", "-Command", keys]);
 }
 
-async function start(sound: "Tudo" | "Sem som", confirm = "Começar a transmitir") {
+async function start(sound: "Tudo" | "Sem som", confirm = "Começar") {
   assert.equal(await button(app, confirm).isDisabled(), true);
   await button(app, sound).click();
   await button(app, confirm).click();
@@ -204,12 +204,12 @@ async function withTone<T>(run: () => Promise<T>): Promise<T> {
 test("creates a room and transmits the screen with sound", async () => {
   await app.screenshot({ path: `${shots}app-home.png` });
   await button(app, "Criar sala").click();
-  await app.getByText("Escreva um nome").waitFor();
-  await app.getByLabel("Seu nome na sala").fill("Duda");
+  await app.getByText("Coloque seu nome").waitFor();
+  await app.getByLabel("Seu nome").fill("Duda");
   // Usually less than the time to write a name.
   await app.waitForTimeout(3500);
   await button(app, "Criar sala").click();
-  await app.getByText("Ninguém para dar pitaco ainda").waitFor();
+  await app.getByText("Só tem você aqui").waitFor();
   await app.screenshot({ path: `${shots}app-empty.png` });
   await button(app, "Convidar").click();
   await app.screenshot({ path: `${shots}app-invite.png` });
@@ -217,7 +217,7 @@ test("creates a room and transmits the screen with sound", async () => {
   await button(app, "Fechar").last().click();
   await app.getByText("Na sala (2)").waitFor();
 
-  await button(app, "Transmitir tela").click();
+  await button(app, "Transmitir").click();
   const standard = button(app, "1080p a 30 fps até 4 Mbps");
   assert.equal(await standard.getAttribute("aria-pressed"), "true");
   await button(app, "1080p a 60 fps até 6 Mbps").click();
@@ -232,7 +232,7 @@ test("creates a room and transmits the screen with sound", async () => {
 
 test("lets through only the programs that were chosen", async () => {
   const change = async (choose: () => Promise<void>) => {
-    await button(app, "Trocar fonte").click();
+    await button(app, "Trocar").click();
     await choose();
     await button(app, "Trocar agora").click();
     await app.getByRole("dialog").waitFor({ state: "detached" });
@@ -273,16 +273,16 @@ test("shows the own screen in the middle, enlarged or set aside", async () => {
     return data.some((value, at) => at % 4 !== 3 && value > 0);
   });
   assert.ok(painted || !(await app.evaluate(() => document.hasFocus())));
-  await button(app, "Ampliar sua tela").click();
+  await button(app, "Aumentar sua tela").click();
   assert.ok((await width()) > before, `${await width()} px, not more than ${before}`);
   await app.waitForTimeout(500);
   await app.screenshot({ path: `${shots}app-own-enlarged.png` });
-  await button(app, "Reduzir sua tela").click();
-  await button(app, "Deixar sua tela de lado").click();
+  await button(app, "Diminuir sua tela").click();
+  await button(app, "Esconder sua tela").click();
   assert.equal(await own.count(), 0);
   await app.waitForTimeout(500);
   await app.screenshot({ path: `${shots}app-own-aside.png` });
-  await button(app, "Assistir sua tela").click();
+  await button(app, "Ver sua tela").click();
   assert.equal(await width(), before);
 });
 
@@ -314,7 +314,7 @@ async function openWindow() {
 
 /** Picks what `name` says, with the sound that it comes with or another one. */
 async function change(name: string, sound?: string) {
-  await button(app, "Trocar fonte").click();
+  await button(app, "Trocar").click();
   await button(app, name).click();
   if (sound) await button(app, sound).click();
   else assert.equal(await button(app, "Só a janela").getAttribute("aria-pressed"), "true");
@@ -364,11 +364,11 @@ test("changes picture and sound five times without the friend noticing", async (
   await openWindow();
   await withTone(async () => {
     const turns: [string, string | undefined, string, boolean][] = [
-      ["video-probe", undefined, "Janela", false],
+      ["video-probe", undefined, "video-probe", false],
       ["Tela 1", "Tudo", "Tela 1", true],
-      ["video-probe", "Tudo", "Janela", true],
+      ["video-probe", "Tudo", "video-probe", true],
       ["Tela 1", "Sem som", "Tela 1", false],
-      ["video-probe", undefined, "Janela", false],
+      ["video-probe", undefined, "video-probe", false],
     ];
     const all = [];
     for (const [name, sound, shown, isHeard] of turns) {
@@ -387,7 +387,7 @@ test("changes picture and sound five times without the friend noticing", async (
   });
   await app.getByText("video-probe, 1080p a 60 fps, som de video-probe").waitFor();
 
-  await button(app, "Trocar fonte").click();
+  await button(app, "Trocar").click();
   const pressed = app.locator("button[aria-pressed=true]");
   await pressed.filter({ hasText: "video-probe" }).waitFor();
   await pressed.filter({ hasText: "Só a janela" }).waitFor();
@@ -406,7 +406,7 @@ test("changes picture and sound five times without the friend noticing", async (
 
   // Out of sight, it is still there to be chosen, and opens again.
   game?.stdin?.write("minimizar\n");
-  await app.getByText("Está minimizada. Ela abre quando você começar.").waitFor();
+  await app.getByText("Está minimizada. Vai abrir quando você começar.").waitFor();
   await button(app, "Trocar agora").click();
   await app.getByRole("dialog").waitFor({ state: "detached" });
   await app.getByText("Você está transmitindo").waitFor();
@@ -437,7 +437,7 @@ test("shows a single window, and says when it is minimized or closed", async () 
   const notice = friend.getByText("Duda minimizou ou fechou a janela.");
   assert.equal(await notice.count(), 0);
 
-  const ownNotice = app.getByText("Sua janela foi minimizada ou fechada");
+  const ownNotice = app.getByText("Você minimizou ou fechou a janela");
   tell("minimizar");
   await notice.waitFor();
   await ownNotice.waitFor();
@@ -467,7 +467,7 @@ test("changes the source without leaving the air, and keeps going when someone l
   await app.waitForTimeout(1000);
   await keepsMoving(friend);
 
-  await button(app, "Trocar fonte").click();
+  await button(app, "Trocar").click();
   await button(app, "720p a 60 fps até 3 Mbps").click();
   await start("Sem som", "Trocar agora").catch(() => {});
   await friend.getByText("Tela 1, 720p a 60 fps").waitFor();
@@ -475,8 +475,8 @@ test("changes the source without leaving the air, and keeps going when someone l
   await friend.getByText("Duda minimizou ou fechou a janela.").waitFor({ state: "detached" });
   await keepsMoving(friend);
   await button(app, "Parar").click();
-  await app.getByText("Transmissão encerrada").waitFor();
-  await friend.getByText("Ninguém está transmitindo ainda").waitFor();
+  await app.getByText("Você parou de transmitir").waitFor();
+  await friend.getByText("Ninguém está transmitindo").waitFor();
   await button(app, "Sair").click();
   await button(app, "Criar sala").waitFor();
 });
@@ -494,23 +494,23 @@ test("the friend's sound that comes out of the app does not go back to the room"
     });
     transmitter?.on("exit", () => reject(new Error(output)));
   });
-  await app.getByLabel("Seu nome na sala").fill("Duda");
-  await app.getByLabel("Recebeu um link?").fill(link);
+  await app.getByLabel("Seu nome").fill("Duda");
+  await app.getByLabel("Tem um link?").fill(link);
   await button(app, "Entrar").click();
-  await app.getByRole("region", { name: "Transmissão de Ana" }).waitFor();
+  await app.getByRole("region", { name: "Tela de Ana" }).waitFor();
   await app.getByLabel("Volume de Ana").fill(String(VOLUME));
-  await button(app, "Transmitir tela").click();
+  await button(app, "Transmitir").click();
   await start("Tudo");
   await app.waitForTimeout(1200);
   await app.screenshot({ path: `${shots}app-watching.png` });
   const other = await watchAs("Bia", link);
   // She starts by watching whoever shows up first.
-  await other.getByRole("region", { name: "Transmissão de" }).waitFor();
+  await other.getByRole("region", { name: "Tela de" }).waitFor();
   if (await button(other, "Assistir Duda").count()) {
     await button(other, "Parar de assistir Ana").click();
     await button(other, "Assistir Duda").click();
   }
-  await other.getByRole("region", { name: "Transmissão de Duda" }).waitFor();
+  await other.getByRole("region", { name: "Tela de Duda" }).waitFor();
   await keepsMoving(other);
   const mine = await withTone(() => level(other, 660));
   assert.ok(mine > -90, `the PC's sound did not go: ${mine} dB`);

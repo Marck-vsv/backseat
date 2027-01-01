@@ -122,7 +122,7 @@ test("watches by the link, with picture and sound", async () => {
   assert.equal(await level(), 1);
   await volume.fill("30");
   assert.equal(await level(), 0.3);
-  await page.getByRole("button", { name: "Silenciar Ana" }).click();
+  await page.getByRole("button", { name: "Tirar o som de Ana" }).click();
   assert.equal(await level(), 0);
   await page.getByRole("button", { name: "Ligar o som de Ana" }).click();
   assert.equal(await level(), 0.3);
@@ -156,7 +156,7 @@ test("the controls of a screen only cover it when they are needed", async () => 
   await shows("1");
   await page.screenshot({ path: `${shots}room-hover.png` });
   // A click must not leave them there after the mouse goes away.
-  await page.getByRole("button", { name: "Silenciar Ana" }).click();
+  await page.getByRole("button", { name: "Tirar o som de Ana" }).click();
   await page.mouse.move(1, 1);
   await shows("0");
   await page.keyboard.press("Tab");
@@ -196,19 +196,19 @@ test("takes the whole screen on a phone, and only there", async () => {
   await seesThePattern(onPhone);
   // There is no mouse to call the controls back.
   assert.equal(await onPhone.locator(".tile-bar").evaluate((bar) => getComputedStyle(bar).opacity), "1");
-  await onPhone.getByRole("button", { name: "Ampliar a transmissão de Ana" }).tap();
-  const reduce = { name: "Reduzir a transmissão de Ana" };
+  await onPhone.getByRole("button", { name: "Aumentar a tela de Ana" }).tap();
+  const reduce = { name: "Diminuir a tela de Ana" };
   await onPhone.getByRole("button", reduce).waitFor();
   assert.ok(await isFull(onPhone));
   await onPhone.screenshot({ path: `${shots}full-phone.png` });
   await seesThePattern(onPhone);
   await onPhone.getByRole("button", reduce).tap();
-  await onPhone.getByRole("button", { name: "Ampliar a transmissão de Ana" }).waitFor();
+  await onPhone.getByRole("button", { name: "Aumentar a tela de Ana" }).waitFor();
   assert.ok(!(await isFull(onPhone)));
   await onPhone.context().close();
 
   const onDesktop = await enter("Bia");
-  await onDesktop.getByRole("button", { name: "Ampliar a transmissão de Ana" }).click();
+  await onDesktop.getByRole("button", { name: "Aumentar a tela de Ana" }).click();
   await onDesktop.getByRole("button", reduce).waitFor();
   assert.ok(!(await isFull(onDesktop)));
   assert.equal(await onDesktop.locator("aside").count(), 0);
@@ -217,16 +217,16 @@ test("takes the whole screen on a phone, and only there", async () => {
 
 test("takes a pasted link, and offers the app", async () => {
   const page = await open(`${WEB_URL}/join`);
-  await page.getByLabel("Seu nome na sala").fill("Bia");
+  await page.getByLabel("Seu nome").fill("Bia");
   await page.getByRole("button", { name: "Entrar na sala" }).click();
-  await page.getByText("Cole o link que seu amigo mandou.").waitFor();
-  await page.getByLabel("Recebeu um link?").fill(link);
+  await page.getByText("Cole o link da sala.").waitFor();
+  await page.getByLabel("Tem um link?").fill(link);
   await page.getByRole("button", { name: "Entrar na sala" }).click();
   await seesThePattern(page);
   assert.equal(page.url(), link);
   await page.getByRole("button", { name: "Sair" }).click();
   await page.getByRole("button", { name: "Entrar de novo" }).click();
-  const app = page.getByRole("link", { name: "Abrir no aplicativo" });
+  const app = page.getByRole("link", { name: "Abrir no app" });
   assert.equal(await app.getAttribute("href"), `backseat://${new URL(link).pathname.replace("/join/", "")}`);
   await page.screenshot({ path: `${shots}join.png` });
   await page.context().close();
@@ -243,8 +243,8 @@ test("still opens the links that the first app made", async () => {
 
 test("tells that the room has closed, in both languages", async () => {
   for (const [locale, name, submit, title] of [
-    ["pt-BR", "Seu nome na sala", "Entrar na sala", "Esta sala já fechou"],
-    ["en-US", "Your name in the room", "Enter the room", "This room has closed"],
+    ["pt-BR", "Seu nome", "Entrar na sala", "Essa sala já fechou"],
+    ["en-US", "Your name", "Join room", "This room is closed"],
   ] as const) {
     const page = await open(`${WEB_URL}/join/0000-0000`, { locale });
     await page.getByRole("button", { name: submit }).click();

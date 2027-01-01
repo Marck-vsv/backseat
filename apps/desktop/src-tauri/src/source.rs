@@ -43,7 +43,7 @@ impl Source {
             (Sound::None, _) => return Ok(None),
             (Sound::All { without }, _) => rules.muted = without.clone(),
             (Sound::Program { program }, _) => rules.only = vec![program.clone()],
-            (Sound::Window, &Picture::Window { handle, pid }) => {
+            (Sound::Window, &Picture::Window { handle, pid, .. }) => {
                 let program = WindowId { handle, pid }.program();
                 rules.only = vec![program.ok_or(Failure::WindowLost)?];
             }
@@ -65,6 +65,8 @@ pub enum Picture {
     Window {
         handle: isize,
         pid: u32,
+        /// The program, by the name people know.
+        name: String,
     },
 }
 
@@ -106,7 +108,7 @@ impl Picture {
     pub fn find(&self) -> Result<Found, Failure> {
         match self {
             Self::Screen { screen, .. } => monitor(screen).map(Found::Screen),
-            &Self::Window { handle, pid } => {
+            &Self::Window { handle, pid, .. } => {
                 let id = WindowId { handle, pid };
                 let found = id.exists().then_some(Found::Window(id));
                 found.ok_or(Failure::WindowLost)
@@ -177,7 +179,7 @@ mod tests {
         let screen =
             r#"{"screen":"DISPLAY1","number":2,"quality":"1080p30","sound":{"mode":"none"}}"#;
         assert!(matches!(read(screen), Picture::Screen { number: 2, .. }));
-        let window = r#"{"handle":131400,"pid":77,"quality":"720p60","sound":{"mode":"window"}}"#;
+        let window = r#"{"handle":131400,"pid":77,"name":"Jogo","quality":"720p60","sound":{"mode":"window"}}"#;
         let window = read(window);
         assert!(matches!(window, Picture::Window { pid: 77, .. }));
         assert!(matches!(window.find(), Err(Failure::WindowLost)));

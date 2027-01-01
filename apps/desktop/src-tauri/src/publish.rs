@@ -23,6 +23,8 @@ use crate::source::{Picture, Sound, Source};
 const CHANNELS: u32 = 2;
 /// The other side is `packages/room/src/media.ts`.
 const AWAY: &str = "away";
+/// Some programs describe themselves in a whole sentence.
+const MAX_NAME: usize = 40;
 /// Games and music, in stereo.
 const SOUND_BITRATE: u64 = 128_000;
 
@@ -117,13 +119,16 @@ impl Publisher {
             sound: None,
             published: Vec::new(),
         };
-        // Whoever watches shows it as "Tela 1, 1080p a 60 fps". The server can read the name,
-        // so it never has the title of anything. Windows have no number.
-        let number = match source.picture {
-            Picture::Screen { number, .. } => number,
-            Picture::Window { .. } => 0,
+        // Whoever watches shows it as "Tela 1, 1080p a 60 fps", or with the program of a window.
+        // The server can read this, so it never has the title of anything.
+        let rate = settings.frame_rate;
+        let name = match &source.picture {
+            Picture::Screen { number, .. } => format!("screen:{number}:{rate}"),
+            Picture::Window { name, .. } => {
+                let name: String = name.chars().take(MAX_NAME).collect();
+                format!("screen:0:{rate}:{name}")
+            }
         };
-        let name = format!("screen:{number}:{}", settings.frame_rate);
         let track = LocalVideoTrack::create_video_track(&name, RtcVideoSource::Native(video));
         let options = TrackPublishOptions {
             video_codec: VideoCodec::H264,

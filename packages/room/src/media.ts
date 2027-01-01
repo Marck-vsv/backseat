@@ -18,8 +18,10 @@ export interface Stream {
   paused: boolean;
   /** The window that it shows is minimized or closed, and the last image stays. */
   away: boolean;
-  /** Which screen of the person it is, or 0 for a window, and its quality. Known before watching. */
+  /** Which screen of the person it is, or the program of a window, and its quality. Known before
+   * watching. */
   screen?: number | undefined;
+  program?: string | undefined;
   frameRate?: number | undefined;
   height?: number | undefined;
   hasSound: boolean;
@@ -150,7 +152,8 @@ export class LiveKitConnection implements MediaConnection {
     );
     const screen = encrypted(person, Track.Source.ScreenShare).at(-1);
     const paused = !!screen?.isMuted;
-    const [, number, frameRate] = /^screen:(\d+):(\d+)$/.exec(screen?.trackName ?? "") ?? [];
+    const [, number, frameRate, program] =
+      /^screen:(\d+):(\d+)(?::(.+))?$/.exec(screen?.trackName ?? "") ?? [];
     return {
       personId: person.identity,
       watching,
@@ -158,6 +161,7 @@ export class LiveKitConnection implements MediaConnection {
       // The other side is `apps/desktop/src-tauri/src/publish.rs`.
       away: !!person.attributes["away"],
       screen: number ? Number(number) : undefined,
+      program,
       frameRate: frameRate ? Number(frameRate) : undefined,
       height: screen?.dimensions?.height,
       // Sound that is muted while the picture is not is from before a change, on its way out.

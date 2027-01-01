@@ -128,11 +128,11 @@ test("serves the landing at the root, which leads to a room", async () => {
   const field = page.getByLabel("Link ou código da sala");
   await field.fill("oi");
   await field.press("Enter");
-  await page.getByText("Cole o link que seu amigo mandou.").waitFor();
+  await page.getByText("Cole o link da sala.").waitFor();
   await field.fill(link);
   await field.press("Enter");
   await page.waitForURL(link);
-  await page.getByLabel("Seu nome na sala").waitFor();
+  await page.getByLabel("Seu nome").waitFor();
   assert.deepEqual(problems, []);
   await context.close();
 });

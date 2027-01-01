@@ -165,14 +165,14 @@ Um **servidor adulterado** pode trocar chaves públicas e ler a mídia sem ningu
 - **Troca da chave de envio.** Uma pessoa pode usar várias na mesma sala, uma por transmissão. O servidor guarda só o último envelope de cada remetente para cada destinatário.
 - **Geração.** Começa em 1 em cada chave de envio e sobe quando alguém sai. Quem recebe recusa geração menor ou igual à última aceita **daquela chave de envio**.
 - **Consequência.** Um envelope de uma transmissão antiga que nunca foi entregue ainda seria aceito depois. Só um servidor adulterado conseguiria fazer isso.
-- **Envelope inválido.** É ignorado, e a sala segue. Quem o enviou aparece como "esperando a chave" até mandar um válido. Encerrar a conexão deixaria qualquer pessoa da sala derrubar as outras, e não protegeria contra um servidor adulterado, que troca chaves sem gerar erro.
+- **Envelope inválido.** É ignorado, e a sala segue. A tela de quem o enviou fica em "Abrindo" até mandar um válido. Encerrar a conexão deixaria qualquer pessoa da sala derrubar as outras, e não protegeria contra um servidor adulterado, que troca chaves sem gerar erro.
 - **Saída.** Quem transmite cria outra chave de mídia e a envia só a quem ficou. Quem saiu não abre o que vem depois.
 - **Sem criptografia, sem mídia.** Faixas abertas nunca são tocadas nem publicadas.
 
 ### O que ela não resolve
 
 - Quem está na sala recebe as chaves e pode gravar.
-- O servidor sabe quem está em qual sala, e quando.
+- O servidor sabe quem está em qual sala, e quando. Sabe também se a fonte é uma tela ou uma janela, e o nome do programa dela.
 - O nome é escolhido por quem entra. Qualquer pessoa com o link pode usar o nome de outra.
 - Um aparelho invadido não está protegido.
 
@@ -273,7 +273,7 @@ Sem pessoa nem sala como label.
 
 ## Versões do app
 
-O app procura uma versão nova ao abrir e a cada 3 minutos, e mostra um botão na barra do topo. Ele também fica em Ajustes. A API responde qual versão cada app instala, e os instaladores ficam nos lançamentos do GitHub.
+O app procura uma versão nova ao abrir e a cada 3 minutos, e mostra um botão na barra do topo. Ele também fica em Configurações. A API responde qual versão cada app instala, e os instaladores ficam nos lançamentos do GitHub.
 
 Os botões de baixar da landing usam `/api/download`, que leva direto ao instalador da versão mais nova.
 
@@ -373,7 +373,7 @@ O app captura, codifica na GPU com Media Foundation e entrega pronto ao LiveKit.
 
 Entram na lista as que aparecem na barra de tarefas, pelo nome do programa. O título fica só na dica do mouse. Discord e Backseat ficam de fora, pela mesma regra do som. O Windows não dá imagem de uma minimizada: ela aparece sem miniatura, e abre sozinha quando a transmissão começa.
 
-Os amigos leem só "Janela", porque o nome da faixa passa pelo servidor. Quem transmite vê o nome do programa.
+Os amigos leem o nome do programa, como em "Chrome, 1080p a 60 fps". Ele vai no nome da faixa, que o servidor lê, e a tela de criptografia avisa disso. O título da janela nunca sai do PC.
 
 Sem o app, em `prototypes/video-probe`: `cargo run --release -- listar` numera as janelas, e `transmitir --janela 3` mostra a terceira numa página deste PC.
 

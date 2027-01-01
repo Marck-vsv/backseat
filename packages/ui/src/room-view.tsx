@@ -83,10 +83,8 @@ export function RoomView({ session, code, name, onAgain, host }: RoomViewProps) 
   }
 
   const reconnecting = room.status === "reconnecting";
-  const sourceOf = ({ screen }: Stream) =>
-    screen
-      ? t("source_screen_number", { number: screen })
-      : t(screen === 0 ? "source_window" : "source_screen");
+  const sourceOf = ({ screen, program }: Stream) =>
+    program ?? (screen ? t("source_screen_number", { number: screen }) : t("source_screen"));
   const nameOf = (id: string) => room.people.find((person) => person.id === id)?.name ?? "";
   const watched = room.streams.filter((stream) => stream.watching);
   const enlarged = watched.find((stream) => stream.personId === chosen);

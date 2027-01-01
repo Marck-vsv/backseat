@@ -162,11 +162,11 @@ const install = () =>
   );
 
 test("says that there is a new version when it opens", async () => {
-  await button(`Atualizar para a ${NEW}`).waitFor();
+  await button(`Atualizar pra ${NEW}`).waitFor();
   await app.screenshot({ path: `${shots}update-bar.png` });
-  await app.getByLabel("Seu nome na sala").fill("Duda");
-  await button("Ajustes").click();
-  await app.getByText(`A versão ${NEW} saiu. O app fecha`).waitFor();
+  await app.getByLabel("Seu nome").fill("Duda");
+  await button("Configurações").click();
+  await app.getByText(`Saiu a versão ${NEW}. O app vai fechar`).waitFor();
   await app.screenshot({ path: `${shots}update-found.png` });
 });
 
@@ -174,9 +174,9 @@ test("keeps looking while it is open", async () => {
   release("hold", NEW);
   await app.clock.install();
   await app.reload();
-  await app.getByLabel("Seu nome na sala").fill("Duda");
+  await app.getByLabel("Seu nome").fill("Duda");
   await app.waitForTimeout(500);
-  const offer = button(`Atualizar para a ${NEW}`);
+  const offer = button(`Atualizar pra ${NEW}`);
   assert.equal(await offer.count(), 0);
   release("resume", NEW);
   await app.clock.fastForward("03:00");
@@ -187,7 +187,7 @@ test("keeps looking while it is open", async () => {
   release("resume", NEW);
   await app.clock.fastForward("03:00");
   await offer.waitFor();
-  await button("Ajustes").click();
+  await button("Configurações").click();
 });
 
 test("does not install a version held after it was found", async () => {
@@ -197,42 +197,42 @@ test("does not install a version held after it was found", async () => {
   await app.screenshot({ path: `${shots}update-newest.png` });
   release("resume", NEW);
   await button("Procurar atualização").click();
-  await app.getByText(`A versão ${NEW} saiu.`).waitFor();
+  await app.getByText(`Saiu a versão ${NEW}.`).waitFor();
 });
 
 test("refuses an installer that is not the signed one", async () => {
   served = Buffer.from(installer);
   served[served.length - 1] ^= 1;
   await button("Atualizar agora").click();
-  await app.getByText("Não foi possível instalar.").waitFor();
+  await app.getByText("Não deu pra instalar.").waitFor();
   await button("Procurar atualização").click();
   await button("Atualizar agora").waitFor();
   await button("Fechar").last().click();
   // The bar has to say it too.
-  await button(`Atualizar para a ${NEW}`).click();
-  await app.getByText("Não foi possível instalar.").waitFor();
-  assert.equal(await button(`Atualizar para a ${NEW}`).count(), 0);
+  await button(`Atualizar pra ${NEW}`).click();
+  await app.getByText("Não deu pra instalar.").waitFor();
+  assert.equal(await button(`Atualizar pra ${NEW}`).count(), 0);
   assert.equal(installedVersion(), OLD);
   served = installer;
-  await button("Ajustes").click();
+  await button("Configurações").click();
   await button("Procurar atualização").click();
-  await app.getByText(`A versão ${NEW} saiu.`).waitFor();
+  await app.getByText(`Saiu a versão ${NEW}.`).waitFor();
   await button("Fechar").last().click();
 });
 
 test("does not update while transmitting, not even paused", async () => {
   await button("Criar sala").click();
-  await button(`Atualizar para a ${NEW}`).waitFor();
-  await button("Transmitir tela").waitFor();
+  await button(`Atualizar pra ${NEW}`).waitFor();
+  await button("Transmitir").waitFor();
   await app.screenshot({ path: `${shots}update-bar-room.png` });
-  await button("Transmitir tela").click();
+  await button("Transmitir").click();
   await button("Sem som").click();
-  await button("Começar a transmitir").click();
+  await button("Começar").click();
   await app.getByText("Você está transmitindo").waitFor();
-  await button("Ajustes").click();
-  await app.getByText("Pare de transmitir para atualizar.").waitFor();
+  await button("Configurações").click();
+  await app.getByText("Pare de transmitir pra atualizar.").waitFor();
   assert.equal(await button("Atualizar agora").isDisabled(), true);
-  assert.equal(await app.getByText(`Atualizar para a ${NEW}`).count(), 0);
+  assert.equal(await app.getByText(`Atualizar pra ${NEW}`).count(), 0);
   await app.screenshot({ path: `${shots}update-transmitting.png` });
   // The other side refuses too.
   assert.equal(await install(), "transmitting");
@@ -241,13 +241,13 @@ test("does not update while transmitting, not even paused", async () => {
   await app.getByText("Transmissão pausada").waitFor();
   assert.equal(await install(), "transmitting");
   await button("Parar").click();
-  await app.getByText("Transmissão encerrada").waitFor();
+  await app.getByText("Você parou de transmitir").waitFor();
 });
 
 test("updates, opens again, and keeps the preferences", async () => {
   assert.equal(program?.exitCode, null);
   const { pid } = program!;
-  await button(`Atualizar para a ${NEW}`).click();
+  await button(`Atualizar pra ${NEW}`).click();
   await until(() => program?.exitCode !== null, 60_000);
   assert.equal(program?.exitCode, 0);
   await until(() => existsSync(installed) && installedVersion() === NEW, 60_000);
@@ -258,8 +258,8 @@ test("updates, opens again, and keeps the preferences", async () => {
   await inside?.close().catch(() => {});
   kill();
   await open();
-  assert.equal(await app.getByLabel("Seu nome na sala").inputValue(), "Duda");
-  await button("Ajustes").click();
+  assert.equal(await app.getByLabel("Seu nome").inputValue(), "Duda");
+  await button("Configurações").click();
   await app.getByText(`Versão ${NEW}`).waitFor();
   await button("Procurar atualização").click();
   await app.getByText("Você já tem a versão mais nova.").waitFor();
